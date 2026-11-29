@@ -31,16 +31,38 @@ class NetworkPreset:
     network_config: Dict[str, Any]
 
 
+def _build_bottleneck_widths(layers: int, width: int) -> List[int]:
+    """
+    Calculates layer widths with a 35% compressed central bottleneck.
+    """
+    if layers <= 0:
+        return []
+    b_width = max(2, int(round(width * 0.35)))
+    if layers == 1:
+        return [b_width]
+    if layers == 2:
+        return [width, b_width]
+    widths = [width] * layers
+    mid = layers // 2
+    widths[mid] = b_width
+    return widths
+
+
 def build_presets(
     hidden_layers: int, neurons: int, num_freqs: int
 ) -> Tuple[NetworkPreset, ...]:
     """
-    Returns uniform-size MLP presets for coordinate approximation.
+    Returns uniform, bottleneck, and lateral dual-stream MLP presets.
     """
     layers = max(0, hidden_layers)
     width = max(1, neurons)
     fourier_inputs = 2 + (4 * max(1, num_freqs))
     shape_tag = f"{width}x{layers}" if layers > 0 else "0"
+
+    bn_widths = _build_bottleneck_widths(layers, width)
+    bn_tag = "-".join(str(w) for w in bn_widths) if bn_widths else "0"
+
+    lateral_cfg = {0: {"activation": "relu", "weight_init": "he"}}
 
     return (
         NetworkPreset(
@@ -97,6 +119,64 @@ def build_presets(
                 "hidden_activation": "relu",
                 "output_activation": "sigmoid",
                 "weight_init": "he",
+            },
+        ),
+        NetworkPreset(
+            key="5",
+            label=f"Fourier BN Tanh ({fourier_inputs}->{bn_tag}->3)",
+            use_fourier=True,
+            network_config={
+                "input_size": fourier_inputs,
+                "output_size": 3,
+                "hidden_layers": layers,
+                "neurons": bn_widths,
+                "hidden_activation": "tanh",
+                "output_activation": "sigmoid",
+                "weight_init": "xavier",
+            },
+        ),
+        NetworkPreset(
+            key="6",
+            label=f"Fourier BN ReLU ({fourier_inputs}->{bn_tag}->3)",
+            use_fourier=True,
+            network_config={
+                "input_size": fourier_inputs,
+                "output_size": 3,
+                "hidden_layers": layers,
+                "neurons": bn_widths,
+                "hidden_activation": "relu",
+                "output_activation": "sigmoid",
+                "weight_init": "he",
+            },
+        ),
+        NetworkPreset(
+            key="7",
+            label=f"Fourier Dual 192 ({fourier_inputs}->[{width}+{width}]-{width}->3)",
+            use_fourier=True,
+            network_config={
+                "input_size": fourier_inputs,
+                "output_size": 3,
+                "hidden_layers": 2,
+                "neurons": [width, width],
+                "hidden_activation": ["tanh", "tanh"],
+                "output_activation": "sigmoid",
+                "weight_init": "xavier",
+                "lateral_spec": lateral_cfg,
+            },
+        ),
+        NetworkPreset(
+            key="8",
+            label=f"Fourier Lat-BN 214 ({fourier_inputs}->[{width}+{width}]-{bn_tag}->3)",
+            use_fourier=True,
+            network_config={
+                "input_size": fourier_inputs,
+                "output_size": 3,
+                "hidden_layers": layers,
+                "neurons": bn_widths,
+                "hidden_activation": ["tanh", "tanh", "tanh"],
+                "output_activation": "sigmoid",
+                "weight_init": "xavier",
+                "lateral_spec": lateral_cfg,
             },
         ),
     )
@@ -267,6 +347,29 @@ class ImageApproxSession:
             return 0.0
         rmse = float(np.sqrt(max(0.0, self.last_loss)))
         return max(0.0, min(100.0, (1.0 - rmse) * 100.0))
+
+    @property
+    def layer_headers(self) -> Tuple[str, ...]:
+        """
+        Returns column headers matching active network topology.
+        """
+        cfg = self.active_preset.network_config
+        lat_spec = cfg.get("lateral_spec", {})
+        h_layers = int(cfg.get("hidden_layers", self.hidden_layers))
+
+        if not lat_spec:
+            headers = ["INP"]
+            headers.extend(f"H-{idx + 1}" for idx in range(h_layers))
+            headers.append("OUT")
+            return tuple(headers)
+
+        headers = ["INP"]
+        for idx in range(h_layers):
+            headers.append(f"H-{idx + 1}")
+            if idx in lat_spec:
+                headers.append(f"S-{idx + 1}")
+        headers.append("OUT")
+        return tuple(headers)
 
     def select_preset(self, index: int) -> None:
         """

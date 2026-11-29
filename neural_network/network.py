@@ -25,6 +25,7 @@ from neural_network.math import (
     ActivationSigmoid,
     ActivationTanh,
     FloatArray,
+    LateralDenseBlock,
     LayerDropout,
     NeuralDenseLayer,
     SoftmaxLayer,
@@ -33,6 +34,7 @@ from neural_network.math import (
 T = TypeVar("T")
 LayerComponent = Union[
     NeuralDenseLayer,
+    LateralDenseBlock,
     LayerDropout,
     ActivationLinear,
     ActivationReLU,
@@ -119,9 +121,10 @@ class NeuralNetwork:
         bias_l2: float = 0.0,
         dtype: DTypeLike = np.float32,
         activation_kwargs: Optional[Dict[str, Any]] = None,
+        lateral_spec: Optional[Dict[int, Dict[str, Any]]] = None,
     ) -> None:
         """
-        Builds the ordered stack of dense, activation, and dropout layers.
+        Builds ordered stack of dense, lateral, activation, and dropout layers.
         """
         if hidden_layers is None:
             hidden_count = (
@@ -138,6 +141,7 @@ class NeuralNetwork:
             hidden_activation, hidden_count, "hidden_activation"
         )
         drops = _resolve_sequence(dropout_rate, hidden_count, "dropout_rate")
+        lat_specs = {int(k): v for k, v in (lateral_spec or {}).items()}
 
         self.config: Dict[str, Any] = {
             "input_size": int(input_size),
@@ -155,6 +159,7 @@ class NeuralNetwork:
             "bias_l2": float(bias_l2),
             "dtype": np.dtype(dtype).name,
             "activation_kwargs": dict(activation_kwargs or {}),
+            "lateral_spec": lat_specs,
         }
 
         self.stack: List[LayerComponent] = []
@@ -162,21 +167,46 @@ class NeuralNetwork:
         self.last_inputs: Optional[FloatArray] = None
 
         prev_size = input_size
-        for width, act_name, drop in zip(widths, acts, drops):
-            dense = NeuralDenseLayer(
-                prev_size,
-                width,
-                weight_init=weight_init,
-                weight_scale=weight_scale,
-                weight_l1=weight_l1,
-                weight_l2=weight_l2,
-                bias_l1=bias_l1,
-                bias_l2=bias_l2,
-                dtype=dtype,
-            )
-            self.stack.append(dense)
-            self.trainable_layers.append(dense)
-            self.stack.append(_create_activation(act_name, activation_kwargs))
+        for idx, (width, act_name, drop) in enumerate(
+            zip(widths, acts, drops)
+        ):
+            if idx in lat_specs:
+                spec = lat_specs[idx]
+                lat_block = LateralDenseBlock(
+                    prev_size,
+                    width,
+                    trunk_activation=act_name,
+                    side_activation=spec.get("activation", "relu"),
+                    trunk_init=weight_init,
+                    side_init=spec.get("weight_init", "he"),
+                    weight_scale=weight_scale,
+                    weight_l1=weight_l1,
+                    weight_l2=weight_l2,
+                    bias_l1=bias_l1,
+                    bias_l2=bias_l2,
+                    dtype=dtype,
+                )
+                self.stack.append(lat_block)
+                self.trainable_layers.append(lat_block.trunk_dense)
+                self.trainable_layers.append(lat_block.side_dense)
+            else:
+                dense = NeuralDenseLayer(
+                    prev_size,
+                    width,
+                    weight_init=weight_init,
+                    weight_scale=weight_scale,
+                    weight_l1=weight_l1,
+                    weight_l2=weight_l2,
+                    bias_l1=bias_l1,
+                    bias_l2=bias_l2,
+                    dtype=dtype,
+                )
+                self.stack.append(dense)
+                self.trainable_layers.append(dense)
+                self.stack.append(
+                    _create_activation(act_name, activation_kwargs)
+                )
+
             if drop > 0.0:
                 self.stack.append(LayerDropout(drop))
             prev_size = width
@@ -211,6 +241,10 @@ class NeuralNetwork:
         kwargs: Dict[str, Any] = dict(cfg)
         if "dtype" in kwargs and isinstance(kwargs["dtype"], str):
             kwargs["dtype"] = np.dtype(kwargs["dtype"])
+        if "lateral_spec" in kwargs and kwargs["lateral_spec"]:
+            kwargs["lateral_spec"] = {
+                int(k): v for k, v in kwargs["lateral_spec"].items()
+            }
         return cls(**kwargs)
 
     @classmethod
@@ -269,7 +303,7 @@ class NeuralNetwork:
         """
         grad = dvalues
         for layer in reversed(self.stack):
-            if isinstance(layer, NeuralDenseLayer):
+            if isinstance(layer, (NeuralDenseLayer, LateralDenseBlock)):
                 grad = layer.backward(grad, accumulate=accumulate)
             else:
                 grad = layer.backward(grad)
@@ -334,7 +368,20 @@ class NeuralNetwork:
             self.last_inputs[sample_idx].astype(np.float64).tolist()
         ]
         for layer in self.stack:
-            if isinstance(layer, _ACTIVATION_TYPES):
+            if isinstance(layer, LateralDenseBlock):
+                if layer.trunk_output is not None:
+                    layers.append(
+                        layer.trunk_output[sample_idx]
+                        .astype(np.float64)
+                        .tolist()
+                    )
+                if layer.side_output is not None:
+                    layers.append(
+                        layer.side_output[sample_idx]
+                        .astype(np.float64)
+                        .tolist()
+                    )
+            elif isinstance(layer, _ACTIVATION_TYPES):
                 if layer.output is not None:
                     layers.append(
                         layer.output[sample_idx].astype(np.float64).tolist()

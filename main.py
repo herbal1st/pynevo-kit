@@ -20,6 +20,10 @@ _PRESET_KEYS = {
     pygame.K_2: 1,
     pygame.K_3: 2,
     pygame.K_4: 3,
+    pygame.K_5: 4,
+    pygame.K_6: 5,
+    pygame.K_7: 6,
+    pygame.K_8: 7,
 }
 _ZOOM_FACTOR: float = 0.85
 _MIN_SPAN: float = 0.5
@@ -202,7 +206,7 @@ def _draw_match_chart(
     body_font: pygame.font.Font,
 ) -> None:
     """
-    Renders the continuously zoomable match curve anchored at 100%.
+    Renders a trailing 1:1 pixel match curve anchored at 100%.
     """
     surface.blit(backdrop, rect.topleft)
 
@@ -220,8 +224,7 @@ def _draw_match_chart(
     val_rect = val_surf.get_rect(topright=(rect.right - 8, rect.y + 5))
     surface.blit(val_surf, val_rect)
 
-    count = len(history)
-    if count < 2:
+    if len(history) < 2:
         return
 
     pad_x = 8
@@ -231,17 +234,13 @@ def _draw_match_chart(
     bot_y = rect.bottom - 6
     span_h = max(1, bot_y - top_y)
 
-    sample_cnt = min(count, inner_w)
-    indices = np.linspace(0, count - 1, sample_cnt, dtype=np.int32)
-    denom = float(max(1, sample_cnt - 1))
-
-    points = [
-        (
-            left_x + int(round((i / denom) * inner_w)),
-            int(round(bot_y - ((history[int(idx)] - min_pct) / span) * span_h)),
-        )
-        for i, idx in enumerate(indices)
-    ]
+    visible_history = history[-inner_w:]
+    points = []
+    for i, val in enumerate(visible_history):
+        pt_x = left_x + i
+        val_ratio = (val - min_pct) / span
+        pt_y = int(round(bot_y - (val_ratio * span_h)))
+        points.append((pt_x, pt_y))
 
     clip_area = pygame.Rect(rect.x + 1, top_y, rect.w - 2, span_h + 4)
     surface.set_clip(clip_area)
@@ -259,7 +258,7 @@ def _draw_footer(
     Renders compact keyboard shortcut bar along the bottom edge.
     """
     hint = (
-        "[1-4] Network  [Left/Right] Image  [Scroll/Up/Dn] Chart Zoom  "
+        "[1-8] Network  [Left/Right] Image  [Scroll/Up/Dn] Chart Zoom  "
         "[R] Reset  [Space] Pause  [Esc] Quit"
     )
     hint_surf = body_font.render(hint, True, (170, 170, 185))
@@ -347,6 +346,7 @@ def main() -> None:
         ),
         input_labels=session.input_labels,
         output_labels=("R", "G", "B"),
+        layer_headers=session.layer_headers,
     )
 
     title_font = pygame.font.SysFont("monospace", 15, bold=True)
@@ -379,6 +379,7 @@ def main() -> None:
         )
         activations = session.inspect_pixel(px, py)
         graph.input_labels = session.input_labels
+        graph.layer_headers = session.layer_headers
 
         screen.fill(config.COLOR_BG)
         screen.blit(target_scaled, layout.left_rect.topleft)
