@@ -35,13 +35,17 @@ Key Architectural Pillars:
 - Dict-Driven Assembly & Pure-NumPy Persistence: Networks can be built from
   plain Python dictionaries (from_config() / to_config()) without forcing a
   YAML dependency, and saved or restored via self-contained .npz archives.
-- Out-of-the-Box Visual Inspection: Any network can be rendered on a Pygame
-  surface in one call, showing live per-neuron values across input, hidden,
-  lateral side-array, and output columns.
+- Interactive Topology Workbench: The showcase is not a static demo, but an
+  interactive visual laboratory. It pairs 10 structural hidden archetypes
+  with orthogonal coordinate embedding (Raw vs. Fourier) and live per-layer
+  activation toggling across a 5-function mathematical palette.
+- Dual-Scale Diagnostic Telemetry: Real-time tracking of both representation
+  bandwidth (Neuron Count) and computational workload (Trainable Parameters
+  and Weights), giving immediate insight into structural efficiency.
 - Signed / Diverging Color Mapping: Unlike simple [0, 1] heatmaps, node colors
   smoothly blend across three stops: cool blue for negative values (-1.0),
   dark neutral for inactive/zero (0.0), and warm orange for positive (+1.0).
-  This makes Tanh, ReLU, and Linear layers immediately readable.
+  This makes Tanh, ReLU, LeakyReLU, and Linear layers immediately readable.
 - Dynamic Geometry & Typography: Font sizes, column widths, and bar heights
   adapt dynamically to layer counts and bottlenecks. Pre-rendered text
   surfaces are memoized in RAM, and side labels are capped so low-channel
@@ -56,8 +60,9 @@ Key Architectural Pillars:
 Container      : Managed in neural_network/network.py (NeuralNetwork).
                  Builds an ordered stack of dense layers, composite lateral
                  blocks, activation functions, and optional dropout layers.
-                 - Flexible Topology: Pass uniform hidden layers, lists of
-                   per-layer neuron counts, or configure lateral side-arrays
+                 - Generalized Lateral Topology: Configure arbitrary lateral
+                   side-array streams on any hidden layer (or multiple layers
+                   simultaneously, such as front/back lateral sandwiches)
                    via the lateral_spec dictionary.
                  - Dict Config Interface: NeuralNetwork.from_config(cfg) builds
                    a network from a plain dictionary (easy to pair with JSON,
@@ -89,23 +94,23 @@ Layers & Math  : Managed in neural_network/math.py.
                    silences a fraction of neurons during training=True and
                    scales active ones so inference needs no extra adjustment.
                  - Activations:
-                   * ActivationLinear  : Identity pass-through (unbounded).
-                   * ActivationReLU    : Clamps negatives to 0 (max(0, x)).
-                   * ActivationTanh    : Smoothly squashes values to [-1, 1].
-                   * ActivationSigmoid : Squashes values to (0, 1) with
-                                         dtype-aware overflow clamping.
-                   * SoftmaxLayer      : Converts raw scores into probabilities
-                                         summing to 1.0, with temperature
-                                         scaling and optional base-2 mode.
+                   * ActivationLinear    : Identity pass-through (unbounded).
+                   * ActivationReLU      : Clamps negatives to 0 (max(0, x)).
+                   * ActivationLeakyReLU : Gentle negative slope (0.01x) to
+                                           prevent dead/inactive neurons.
+                   * ActivationTanh      : Smoothly squashes to [-1, 1].
+                   * ActivationSigmoid   : Squashes values to (0, 1) with
+                                           dtype-aware overflow clamping.
+                   * SoftmaxLayer        : Converts raw scores into probability
+                                           distributions summing to 1.0.
 
 Plain English  : Think of NeuralDenseLayer as the weighted wiring between
                  neuron banks, and the activation layer right after it as the
                  gatekeeper deciding how strongly each neuron fires.
                  LateralDenseBlock adds a parallel "helper array" beside a
-                 layer: one side can focus on broad tonal washes (like smooth
-                 skin or shadows) while the other specializes in razor-sharp
-                 spikes (like specular highlights or edges). Both answers are
-                 added together before passing to the next stage.
+                 layer: one side can focus on broad tonal washes while the
+                 other specializes in razor-sharp threshold spikes. Both
+                 answers are added together before passing to the next stage.
 
 
 [3.0] LOSS FUNCTIONS & OPTIMIZERS (BACKPROPAGATION)
@@ -150,7 +155,7 @@ Facade         : Managed in visualization/network_graph.py (NetworkGraph).
                    sequences ([inputs, ..., outputs]) directly, making the
                    graph usable even without NeuralNetwork.
                  - Dynamic Header Routing: Matches headers (e.g. INP, H-1,
-                   S-1, H-2, OUT) to the exact topology being visualized.
+                   S-1, H-2, H-3, S-3, OUT) to the exact topology visualized.
 
 Layout Engine  : Managed in visualization/graph_layout.py (GraphLayoutEngine).
                  - GraphTheme: Immutable dataclass holding spacing, text scale,
@@ -181,58 +186,69 @@ Concept        : Coordinate-Based Neural Image Approximation trains an MLP to
                  normalized pixel coordinates (x, y) -> (R, G, B) via live
                  mini-batch backpropagation (LossMeanSquaredError + Adam).
 
-Demo Engine    : Managed in image_approx/core.py (ImageApproxSession).
-                 Offers eight switchable architectures comparing coordinate
-                 representations, compression bottlenecks, and parallel
-                 lateral streams:
+The 10 Hidden Archetypes ([1-9] and [0]):
+Managed in image_approx/core.py. Organized into 5 balanced structural pairs:
 
-                 [1] Raw Tanh (2 -> 64x3 -> 3)
-                     Smooth, painterly color blends directly from (x, y).
-                     Illustrates spectral bias (struggles with sharp edges).
+- Pair A: Sequential Baselines
+  * [1] Uniform Stack (3-L)      : 64 -> 64 -> 64  (192 Neurons | 9.5k Weights)
+  * [2] Hourglass Bottleneck     : 64 -> 22 -> 64  (150 Neurons | 4.1k Weights)
 
-                 [2] Raw ReLU (2 -> 64x3 -> 3)
-                     Piecewise-linear angular facets. Shows the characteristic
-                     "dead neuron" sparsity of pure ReLU layers.
+- Pair B: 2-Layer Dual-Streams (Budget 192 Neurons)
+  * [3] Front Dual-Stream (2-L)  : [64+64] -> 64   (192 Neurons | 6.3k Weights)
+  * [4] Back Dual-Stream (2-L)   : 64 -> [64+64]   (192 Neurons | 6.3k Weights)
 
-                 [3] Fourier Tanh (14 -> 64x3 -> 3)
-                     Expands coordinates into multi-frequency sine and cosine
-                     harmonics, allowing smooth Tanh to render fine details.
+- Pair C: 3-Layer Uniform Laterals (256 Neurons)
+  * [5] Front Lateral (3-L)      : [64+64] -> 64 -> 64  (256 N | 10.4k Weights)
+  * [6] Back Lateral (3-L)       : 64 -> 64 -> [64+64]  (256 N | 10.4k Weights)
 
-                 [4] Fourier ReLU (14 -> 64x3 -> 3)
-                     High-frequency coordinate harmonics paired with ReLU for
-                     razor-sharp edge boundaries and high contrast.
+- Pair D: 3-Layer Bottleneck Laterals (214 Neurons)
+  * [7] Front Lat-Bottleneck     : [64+64] -> 22 -> 64  (214 N | 5.0k Weights)
+  * [8] Back Lat-Bottleneck      : 64 -> 22 -> [64+64]  (214 N | 5.0k Weights)
 
-                 [5] Fourier BN Tanh (14 -> 64-22-64 -> 3)
-                     Hourglass autoencoder topology with a 35% middle-layer
-                     compression bottleneck. Tests parameter efficiency.
+- Pair E: Dual-Lateral Sandwiches
+  * [9] Dual-Lat Sandwich        : [64+64] -> 64 -> [64+64]  (320 N | 11.4k W)
+  * [0] Dual-Lat Bottleneck      : [64+64] -> 22 -> [64+64]  (278 N | 6.0k W)
 
-                 [6] Fourier BN ReLU (14 -> 64-22-64 -> 3)
-                     Compressed bottleneck with ReLU. Demonstrates sparse
-                     latent encoding and dramatic parameter reduction.
+Orthogonal Coordinate Encoding:
+- Press [Tab] at any time to toggle between:
+  * [FOURIER] : Expands (x, y) into multi-frequency sine and cosine harmonics
+                (14 inputs). Bypasses spectral bias to resolve sharp edges.
+  * [RAW]     : Passes raw 2D normalized coordinates (2 inputs). Highlights
+                low-frequency continuous manifold fitting.
 
-                 [7] Fourier Dual 192 (14 -> [64+64]-64 -> 3)
-                     Budget-equivalent dual-stream front end. Layer 1 runs a
-                     Tanh trunk (H-1) and a ReLU side-array (S-1) in parallel,
-                     adding their outputs into a single deep decoder (192 total
-                     hidden neurons, matching the baseline).
+The 5-Function Activation Palette:
+- Every individual layer and lateral side-array can be customized live across:
+  * TANH  : Smooth continuous squashing [-1, 1] (Xavier weight init).
+  * RELU  : Piecewise linear thresholding [0, inf) with sparsity (He init).
+  * LEAK  : Leaky ReLU with 0.01x negative slope to eliminate dead neurons.
+  * SIGM  : Logistic squashing (0, 1) with overflow protection.
+  * LIN   : Identity pass-through (acts as PCA/low-rank or affine skip).
 
-                 [8] Fourier Lat-BN 214 (14 -> [64+64]-22-64 -> 3)
-                     Asymmetric front-end lateral block feeding directly into a
-                     compressed 35% bottleneck and a wide spatial decoder
-                     (214 total hidden neurons).
+3-Panel UI Layout (main.py):
+- Left Top Card  : Topology title, [FOURIER]/[RAW] badge, interactive layer
+                   badges ([H-1:TANH 64N]) with electric blue focus box,
+                   and macro telemetry (TOTAL: N NEURONS | W WEIGHTS).
+- Left Panel     : Target picture with hover inspection crosshairs.
+- Center Panel   : Live NetworkGraph inspecting pixel (0, 0) or hovered pixel.
+- Right Top Card : Unified telemetry monitor displaying smoothed MATCH %,
+                   STEP count, and ZOOM depth, plus trailing 1:1 pixel curve.
+- Right Panel    : Live generated neural approximation.
+- Footer Area    : Centered golden-yellow active image filename above fully
+                   spelled-out keyboard and mouse shortcuts.
 
-3-Panel UI     : Managed in main.py.
-                 - Left Column  : Top info card (preset, step count, MATCH %,
-                                  active image) above the target picture.
-                 - Center Column: Responsive NetworkGraph inspecting pixel
-                                  (0, 0) by default or whichever pixel the
-                                  mouse hovers over (marked by crosshairs).
-                 - Right Column : Continuously log-zoomable MATCH [70-100]%
-                                  trailing oscilloscope curve above the live
-                                  neural approximation.
-                 - Controls     : [1-8] Switch Network, [Left/Right] Cycle
-                                  Image, [Scroll/Up/Dn] Chart Zoom, [R] Reset,
-                                  [Space] Pause, [Esc] Quit.
+Controls:
+- [1-0]             : Select Base Architecture Archetype (1 through 9, and 0).
+- [Tab]             : Toggle Coordinate Encoding Mode ([FOURIER] <-> [RAW]).
+- [Left] / [Right]  : Navigate layer selection frame across the network.
+- [Up] / [Down]     : Cycle active layer's activation across the palette.
+- [I] / [Shift + I] : Cycle target images forward / backward.
+- [Z] / [Shift + Z] : Zoom accuracy curve viewport in / out.
+- [Mouse Scroll]    : Continuous logarithmic zoom on accuracy curve.
+- [Mouse Click]     : Click any badge to focus and step activation (Left: +1,
+                      Right: -1). Click target image to cycle images.
+- [R]               : Reset training from scratch with fresh random weights.
+- [Space]           : Pause / resume training.
+- [Esc]             : Quit showcase.
 
 
 [6.0] COMPLETE PROJECT STRUCTURE
@@ -241,21 +257,21 @@ Demo Engine    : Managed in image_approx/core.py (ImageApproxSession).
 ProjectRoot/
 │
 ├── config.py                       # Global display, demo knobs & RGB palette
-├── main.py                         # 3-panel image approximation showcase
+├── main.py                         # 3-panel interactive workbench & UI
 ├── requirements.txt                # Minimal dependencies (numpy, pygame-ce)
-├── README.md                       # System architecture & usage guide
+├── README.md                       # System architecture & workbench guide
 ├── MANUAL.txt                      # Detailed config.py & GraphTheme guide
 │
 ├── images/                         # Optional user pictures (.png/.jpg/.bmp)
 │
 ├── neural_network/                 # Pure-NumPy MLP & Backpropagation Engine
 │   ├── math.py                     # Dense, Lateral Block, Dropout & Acts
-│   ├── network.py                  # Configurable MLP, lateral specs & .npz I/O
+│   ├── network.py                  # Multi-lateral MLP, dict specs & .npz I/O
 │   ├── losses.py                   # MSE, MAE, BCE, CCE & fused Softmax-CCE
 │   └── optimizers.py               # SGD, Adagrad, RMSprop & Adam optimizers
 │
 ├── image_approx/                   # Coordinate Image Approximation Engine
-│   └── core.py                     # 8 Presets, Fourier features & Adam session
+│   └── core.py                     # 10 Archetypes, Fourier & Adam session
 │
 └── visualization/                  # Agnostic Pygame Activation Visualizer
     ├── graph_layout.py             # GraphTheme, font cache & layout geometry

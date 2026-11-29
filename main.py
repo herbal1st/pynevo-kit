@@ -4,7 +4,7 @@ Interactive 3-panel Coordinate-Based Neural Image Approximation harness.
 
 import os
 from dataclasses import dataclass
-from typing import Sequence, Tuple
+from typing import List, Sequence, Tuple
 
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 
@@ -12,10 +12,10 @@ import numpy as np
 import pygame
 
 import config
-from image_approx.core import ImageApproxSession
+from image_approx.core import ImageApproxSession, LayerSlot
 from visualization.network_graph import NetworkGraph
 
-_PRESET_KEYS = {
+_ARCH_KEYS = {
     pygame.K_1: 0,
     pygame.K_2: 1,
     pygame.K_3: 2,
@@ -24,6 +24,8 @@ _PRESET_KEYS = {
     pygame.K_6: 5,
     pygame.K_7: 6,
     pygame.K_8: 7,
+    pygame.K_9: 8,
+    pygame.K_0: 9,
 }
 _ZOOM_FACTOR: float = 0.85
 _MIN_SPAN: float = 0.5
@@ -31,6 +33,7 @@ _MAX_SPAN: float = 100.0
 _DEFAULT_SPAN: float = max(
     _MIN_SPAN, min(_MAX_SPAN, 100.0 - float(config.IMAGE_CHART_MIN_PCT))
 )
+_COLOR_FOCUS: Tuple[int, int, int] = (80, 200, 255)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +57,7 @@ def _compute_layout(width: int, height: int) -> DemoLayout:
     gap = 16
     card_h = 74
     card_gap = 10
-    footer_h = 26
+    footer_h = 42
 
     avail_h = height - (2 * pad) - footer_h
     img_side = max(120, avail_h - card_h - card_gap)
@@ -77,6 +80,29 @@ def _compute_layout(width: int, height: int) -> DemoLayout:
         chart_rect=chart_rect,
         graph_rect=graph_rect,
     )
+
+
+def _compute_slot_rects(
+    info_rect: pygame.Rect, num_slots: int
+) -> List[pygame.Rect]:
+    """
+    Calculates bounding hitboxes for layer badges inside top-left info card.
+    """
+    if num_slots <= 0:
+        return []
+
+    pad_x = 8
+    gap_x = 6
+    avail_w = max(10, info_rect.w - (2 * pad_x))
+    badge_w = max(24, (avail_w - (num_slots - 1) * gap_x) // num_slots)
+    badge_h = 22
+    badge_y = info_rect.y + 26
+
+    rects = []
+    for i in range(num_slots):
+        bx = info_rect.x + pad_x + i * (badge_w + gap_x)
+        rects.append(pygame.Rect(bx, badge_y, badge_w, badge_h))
+    return rects
 
 
 def _resolve_probe_pixel(
@@ -151,38 +177,73 @@ def _draw_crosshair(
     )
 
 
+def _format_act_short(name: str) -> str:
+    """
+    Returns compact 4-character abbreviation for layer activation names.
+    """
+    key = name.lower()
+    if key == "tanh":
+        return "TANH"
+    if key == "relu":
+        return "RELU"
+    if key in ("leaky_relu", "leakyrelu"):
+        return "LEAK"
+    if key == "sigmoid":
+        return "SIGM"
+    if key == "linear":
+        return "LIN"
+    return key[:4].upper()
+
+
 def _draw_info_card(
     surface: pygame.Surface,
     rect: pygame.Rect,
     session: ImageApproxSession,
+    badge_rects: Sequence[pygame.Rect],
     title_font: pygame.font.Font,
+    badge_font: pygame.font.Font,
     body_font: pygame.font.Font,
 ) -> None:
     """
-    Renders active preset title, step count, match %, and image name.
+    Renders topology header, interactive layer focus badges, and total stats.
     """
     pygame.draw.rect(surface, config.COLOR_BG, rect)
     pygame.draw.rect(surface, config.COLOR_BORDER, rect, 1)
 
-    preset = session.active_preset
-    pause_tag = "  [PAUSED]" if session.paused else ""
+    arch = session.active_archetype
+    in_mode = "FOURIER" if session.use_fourier else "RAW"
+    pause_str = " [PAUSED]" if session.paused else ""
 
-    title_surf = title_font.render(
-        f"[{preset.key}] {preset.label}", True, config.COLOR_HEADER
-    )
-    stats_surf = body_font.render(
-        f"STEP: {session.step_count}  "
-        f"MATCH: {session.match_percent:.1f}%{pause_tag}",
-        True,
-        (230, 230, 235),
-    )
-    img_surf = body_font.render(
-        f"IMAGE: {session.active_image_name}", True, config.COLOR_LABEL
-    )
+    title_text = f"[{arch.key}] {arch.label} [{in_mode}]{pause_str}"
+    title_surf = title_font.render(title_text, True, config.COLOR_HEADER)
+    surface.blit(title_surf, (rect.x + 8, rect.y + 6))
 
-    surface.blit(title_surf, (rect.x + 10, rect.y + 8))
-    surface.blit(stats_surf, (rect.x + 10, rect.y + 30))
-    surface.blit(img_surf, (rect.x + 10, rect.y + 50))
+    slots: Sequence[LayerSlot] = session.layer_slots
+    sel_idx = session.selected_slot_idx
+
+    for idx, (slot, b_rect) in enumerate(zip(slots, badge_rects)):
+        is_selected = idx == sel_idx
+        act_tag = _format_act_short(slot.activation)
+        label_text = f"{slot.tag}:{act_tag} {slot.width}N"
+
+        if is_selected:
+            pygame.draw.rect(surface, (25, 30, 42), b_rect)
+            pygame.draw.rect(surface, _COLOR_FOCUS, b_rect, 2)
+            txt_surf = badge_font.render(label_text, True, _COLOR_FOCUS)
+        else:
+            pygame.draw.rect(surface, (20, 20, 26), b_rect)
+            pygame.draw.rect(surface, config.COLOR_BORDER, b_rect, 1)
+            txt_surf = badge_font.render(label_text, True, (205, 205, 215))
+
+        txt_rect = txt_surf.get_rect(center=b_rect.center)
+        surface.blit(txt_surf, txt_rect)
+
+    stats_text = (
+        f"TOTAL: {session.total_neurons} NEURONS | "
+        f"{session.total_weights:,} WEIGHTS"
+    )
+    stats_surf = body_font.render(stats_text, True, (215, 215, 225))
+    surface.blit(stats_surf, (rect.x + 8, rect.y + 53))
 
 
 def _format_zoom_floor(min_pct: float, span: float) -> str:
@@ -201,28 +262,33 @@ def _draw_match_chart(
     rect: pygame.Rect,
     backdrop: pygame.Surface,
     history: Sequence[float],
+    current_match: float,
+    step_count: int,
     span: float,
     title_font: pygame.font.Font,
     body_font: pygame.font.Font,
 ) -> None:
     """
-    Renders a trailing 1:1 pixel match curve anchored at 100%.
+    Renders unified telemetry header and trailing 1:1 pixel match curve.
     """
     surface.blit(backdrop, rect.topleft)
 
     min_pct = 100.0 - span
     floor_str = _format_zoom_floor(min_pct, span)
-    lbl_surf = title_font.render(
-        f"MATCH [{floor_str}-100]%", True, config.COLOR_HEADER
-    )
-    surface.blit(lbl_surf, (rect.x + 8, rect.y + 4))
 
-    curr_val = history[-1] if history else 0.0
-    val_surf = body_font.render(
-        f"{curr_val:5.1f}%", True, config.COLOR_LABEL
-    )
-    val_rect = val_surf.get_rect(topright=(rect.right - 8, rect.y + 5))
-    surface.blit(val_surf, val_rect)
+    match_str = f"MATCH: {current_match:5.1f}%"
+    match_surf = title_font.render(match_str, True, config.COLOR_HEADER)
+    surface.blit(match_surf, (rect.x + 8, rect.y + 4))
+
+    step_str = f"STEP: {step_count}"
+    step_surf = body_font.render(step_str, True, (225, 225, 230))
+    step_rect = step_surf.get_rect(center=(rect.centerx, rect.y + 11))
+    surface.blit(step_surf, step_rect)
+
+    zoom_str = f"ZOOM: [{floor_str}-100]%"
+    zoom_surf = body_font.render(zoom_str, True, config.COLOR_LABEL)
+    zoom_rect = zoom_surf.get_rect(topright=(rect.right - 8, rect.y + 5))
+    surface.blit(zoom_surf, zoom_rect)
 
     if len(history) < 2:
         return
@@ -252,17 +318,24 @@ def _draw_footer(
     surface: pygame.Surface,
     width: int,
     height: int,
+    image_name: str,
     body_font: pygame.font.Font,
 ) -> None:
     """
-    Renders compact keyboard shortcut bar along the bottom edge.
+    Renders centered image name and fully written-out shortcut guide.
     """
+    img_text = f"IMAGE: {image_name}"
+    img_surf = body_font.render(img_text, True, config.COLOR_LABEL)
+    img_rect = img_surf.get_rect(center=(width // 2, height - 26))
+    surface.blit(img_surf, img_rect)
+
     hint = (
-        "[1-8] Network  [Left/Right] Image  [Scroll/Up/Dn] Chart Zoom  "
-        "[R] Reset  [Space] Pause  [Esc] Quit"
+        "[1-0] Architecture  [Tab] Fourier Mode  [Left/Right] Select Layer  "
+        "[Up/Down] Toggle Activation  [I / Shift+I] Image  "
+        "[Z / Scroll] Zoom  [R] Reset  [Space] Pause"
     )
     hint_surf = body_font.render(hint, True, (170, 170, 185))
-    hint_rect = hint_surf.get_rect(center=(width // 2, height - 16))
+    hint_rect = hint_surf.get_rect(center=(width // 2, height - 10))
     surface.blit(hint_surf, hint_rect)
 
 
@@ -277,44 +350,101 @@ def _step_zoom(span: float, steps: int) -> float:
     return span
 
 
-def _handle_events(
-    session: ImageApproxSession, chart_span: float
-) -> Tuple[bool, bool, float]:
+def _handle_mouse_clicks(
+    session: ImageApproxSession,
+    badge_rects: Sequence[pygame.Rect],
+    layout: DemoLayout,
+    event: pygame.event.Event,
+) -> bool:
     """
-    Processes input events, returning (running, image_dirty, chart_span).
+    Processes mouse clicks on layer badges and target image panel.
     """
     image_dirty = False
+    if event.button in (1, 3):
+        delta = -1 if event.button == 3 else 1
+        for idx, b_rect in enumerate(badge_rects):
+            if b_rect.collidepoint(event.pos):
+                session.selected_slot_idx = idx
+                session.cycle_layer_activation(idx, delta)
+                return image_dirty
+
+    if layout.left_rect.collidepoint(event.pos):
+        if event.button == 1:
+            session.select_image(1)
+            image_dirty = True
+        elif event.button == 3:
+            session.select_image(-1)
+            image_dirty = True
+
+    return image_dirty
+
+
+def _handle_events(
+    session: ImageApproxSession,
+    badge_rects: Sequence[pygame.Rect],
+    layout: DemoLayout,
+    chart_span: float,
+) -> Tuple[bool, bool, float]:
+    """
+    Processes all user inputs, returning (running, image_dirty, chart_span).
+    """
+    image_dirty = False
+    slot_count = len(session.layer_slots)
+
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             return False, image_dirty, chart_span
+
         if event.type == pygame.MOUSEWHEEL:
             chart_span = _step_zoom(chart_span, event.y)
             continue
+
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            clicked_img = _handle_mouse_clicks(
+                session, badge_rects, layout, event
+            )
+            if clicked_img:
+                image_dirty = True
+            continue
+
         if event.type != pygame.KEYDOWN:
             continue
 
         if event.key == pygame.K_ESCAPE:
             return False, image_dirty, chart_span
-        if event.key in _PRESET_KEYS:
-            session.select_preset(_PRESET_KEYS[event.key])
+        if event.key in _ARCH_KEYS:
+            session.select_archetype(_ARCH_KEYS[event.key])
             chart_span = _DEFAULT_SPAN
+        elif event.key == pygame.K_TAB:
+            session.toggle_fourier()
+            chart_span = _DEFAULT_SPAN
+        elif event.key == pygame.K_LEFT:
+            if slot_count > 0:
+                session.selected_slot_idx = (
+                    session.selected_slot_idx - 1
+                ) % slot_count
+        elif event.key == pygame.K_RIGHT:
+            if slot_count > 0:
+                session.selected_slot_idx = (
+                    session.selected_slot_idx + 1
+                ) % slot_count
+        elif event.key == pygame.K_UP:
+            session.cycle_layer_activation(session.selected_slot_idx, 1)
+        elif event.key == pygame.K_DOWN:
+            session.cycle_layer_activation(session.selected_slot_idx, -1)
+        elif event.key == pygame.K_i:
+            step = -1 if (event.mod & pygame.KMOD_SHIFT) else 1
+            session.select_image(step)
+            image_dirty = True
+            chart_span = _DEFAULT_SPAN
+        elif event.key == pygame.K_z:
+            zoom_step = -1 if (event.mod & pygame.KMOD_SHIFT) else 1
+            chart_span = _step_zoom(chart_span, zoom_step)
         elif event.key == pygame.K_r:
             session.reset_training()
             chart_span = _DEFAULT_SPAN
         elif event.key == pygame.K_SPACE:
             session.paused = not session.paused
-        elif event.key == pygame.K_LEFT:
-            session.select_image(-1)
-            image_dirty = True
-            chart_span = _DEFAULT_SPAN
-        elif event.key == pygame.K_RIGHT:
-            session.select_image(1)
-            image_dirty = True
-            chart_span = _DEFAULT_SPAN
-        elif event.key == pygame.K_UP:
-            chart_span = _step_zoom(chart_span, 1)
-        elif event.key == pygame.K_DOWN:
-            chart_span = _step_zoom(chart_span, -1)
 
     return True, image_dirty, chart_span
 
@@ -349,8 +479,9 @@ def main() -> None:
         layer_headers=session.layer_headers,
     )
 
-    title_font = pygame.font.SysFont("monospace", 15, bold=True)
-    body_font = pygame.font.SysFont("monospace", 13, bold=False)
+    title_font = pygame.font.SysFont("monospace", 14, bold=True)
+    badge_font = pygame.font.SysFont("monospace", 10, bold=True)
+    body_font = pygame.font.SysFont("monospace", 12, bold=False)
 
     chart_backdrop = _build_chart_backdrop(layout.chart_rect)
     target_small = pygame.Surface((grid_sz, grid_sz))
@@ -363,7 +494,13 @@ def main() -> None:
 
     running = True
     while running:
-        running, img_dirty, chart_span = _handle_events(session, chart_span)
+        slot_rects = _compute_slot_rects(
+            layout.info_rect, len(session.layer_slots)
+        )
+        running, img_dirty, chart_span = _handle_events(
+            session, slot_rects, layout, chart_span
+        )
+
         if img_dirty:
             pygame.surfarray.blit_array(target_small, session.target_grid)
             pygame.transform.scale(target_small, (side, side), target_scaled)
@@ -391,19 +528,29 @@ def main() -> None:
         _draw_crosshair(screen, layout.right_rect, px, py, grid_sz)
 
         _draw_info_card(
-            screen, layout.info_rect, session, title_font, body_font
+            screen,
+            layout.info_rect,
+            session,
+            slot_rects,
+            title_font,
+            badge_font,
+            body_font,
         )
         _draw_match_chart(
             screen,
             layout.chart_rect,
             chart_backdrop,
             session.match_history,
+            session.smoothed_match_percent,
+            session.step_count,
             chart_span,
             title_font,
             body_font,
         )
         graph.draw_activations(screen, activations)
-        _draw_footer(screen, win_w, win_h, body_font)
+        _draw_footer(
+            screen, win_w, win_h, session.active_image_name, body_font
+        )
 
         pygame.display.flip()
         clock.tick(config.FPS)

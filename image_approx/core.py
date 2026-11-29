@@ -4,7 +4,7 @@ Coordinate-based neural image approximation presets and training session.
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -16,168 +16,125 @@ from neural_network.math import FloatArray
 from neural_network.network import NeuralNetwork
 from neural_network.optimizers import OptimizerAdam
 
+ACTIVATION_PALETTE: Tuple[str, ...] = (
+    "tanh",
+    "relu",
+    "leaky_relu",
+    "sigmoid",
+    "linear",
+)
+
+_INIT_MAP: Dict[str, str] = {
+    "tanh": "xavier",
+    "relu": "he",
+    "leaky_relu": "he",
+    "sigmoid": "xavier",
+    "linear": "xavier",
+}
+
 _IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".bmp")
 
 
 @dataclass(frozen=True, slots=True)
-class NetworkPreset:
+class LayerSlot:
     """
-    Immutable preset describing a candidate MLP architecture.
+    Metadata for an interactive neuron column displayed on the UI.
+    """
+
+    slot_idx: int
+    layer_idx: int
+    is_side: bool
+    tag: str
+    width: int
+    activation: str
+
+
+@dataclass(frozen=True, slots=True)
+class TopologyArchetype:
+    """
+    Immutable specification of a hidden wiring architecture.
     """
 
     key: str
     label: str
-    use_fourier: bool
-    network_config: Dict[str, Any]
+    layer_widths: Tuple[int, ...]
+    lateral_indices: Tuple[int, ...]
 
 
-def _build_bottleneck_widths(layers: int, width: int) -> List[int]:
+def _compute_bottleneck_width(width: int) -> int:
     """
-    Calculates layer widths with a 35% compressed central bottleneck.
+    Computes 35% compressed bottleneck width bounded by minimum 2 neurons.
     """
-    if layers <= 0:
-        return []
-    b_width = max(2, int(round(width * 0.35)))
-    if layers == 1:
-        return [b_width]
-    if layers == 2:
-        return [width, b_width]
-    widths = [width] * layers
-    mid = layers // 2
-    widths[mid] = b_width
-    return widths
+    return max(2, int(round(width * 0.35)))
 
 
-def build_presets(
-    hidden_layers: int, neurons: int, num_freqs: int
-) -> Tuple[NetworkPreset, ...]:
+def build_archetypes(neurons: int) -> Tuple[TopologyArchetype, ...]:
     """
-    Returns uniform, bottleneck, and lateral dual-stream MLP presets.
+    Generates the complete set of 10 structural hidden topologies.
     """
-    layers = max(0, hidden_layers)
-    width = max(1, neurons)
-    fourier_inputs = 2 + (4 * max(1, num_freqs))
-    shape_tag = f"{width}x{layers}" if layers > 0 else "0"
-
-    bn_widths = _build_bottleneck_widths(layers, width)
-    bn_tag = "-".join(str(w) for w in bn_widths) if bn_widths else "0"
-
-    lateral_cfg = {0: {"activation": "relu", "weight_init": "he"}}
+    w = max(1, neurons)
+    bn = _compute_bottleneck_width(w)
 
     return (
-        NetworkPreset(
+        TopologyArchetype(
             key="1",
-            label=f"Raw Tanh (2->{shape_tag}->3)",
-            use_fourier=False,
-            network_config={
-                "input_size": 2,
-                "output_size": 3,
-                "hidden_layers": layers,
-                "neurons": width,
-                "hidden_activation": "tanh",
-                "output_activation": "sigmoid",
-                "weight_init": "xavier",
-            },
+            label="Uniform Stack (3-L)",
+            layer_widths=(w, w, w),
+            lateral_indices=(),
         ),
-        NetworkPreset(
+        TopologyArchetype(
             key="2",
-            label=f"Raw ReLU (2->{shape_tag}->3)",
-            use_fourier=False,
-            network_config={
-                "input_size": 2,
-                "output_size": 3,
-                "hidden_layers": layers,
-                "neurons": width,
-                "hidden_activation": "relu",
-                "output_activation": "sigmoid",
-                "weight_init": "he",
-            },
+            label="Hourglass Bottleneck",
+            layer_widths=(w, bn, w),
+            lateral_indices=(),
         ),
-        NetworkPreset(
+        TopologyArchetype(
             key="3",
-            label=f"Fourier Tanh ({fourier_inputs}->{shape_tag}->3)",
-            use_fourier=True,
-            network_config={
-                "input_size": fourier_inputs,
-                "output_size": 3,
-                "hidden_layers": layers,
-                "neurons": width,
-                "hidden_activation": "tanh",
-                "output_activation": "sigmoid",
-                "weight_init": "xavier",
-            },
+            label="Front Dual-Stream (2-L)",
+            layer_widths=(w, w),
+            lateral_indices=(0,),
         ),
-        NetworkPreset(
+        TopologyArchetype(
             key="4",
-            label=f"Fourier ReLU ({fourier_inputs}->{shape_tag}->3)",
-            use_fourier=True,
-            network_config={
-                "input_size": fourier_inputs,
-                "output_size": 3,
-                "hidden_layers": layers,
-                "neurons": width,
-                "hidden_activation": "relu",
-                "output_activation": "sigmoid",
-                "weight_init": "he",
-            },
+            label="Back Dual-Stream (2-L)",
+            layer_widths=(w, w),
+            lateral_indices=(1,),
         ),
-        NetworkPreset(
+        TopologyArchetype(
             key="5",
-            label=f"Fourier BN Tanh ({fourier_inputs}->{bn_tag}->3)",
-            use_fourier=True,
-            network_config={
-                "input_size": fourier_inputs,
-                "output_size": 3,
-                "hidden_layers": layers,
-                "neurons": bn_widths,
-                "hidden_activation": "tanh",
-                "output_activation": "sigmoid",
-                "weight_init": "xavier",
-            },
+            label="Front Lateral (3-L)",
+            layer_widths=(w, w, w),
+            lateral_indices=(0,),
         ),
-        NetworkPreset(
+        TopologyArchetype(
             key="6",
-            label=f"Fourier BN ReLU ({fourier_inputs}->{bn_tag}->3)",
-            use_fourier=True,
-            network_config={
-                "input_size": fourier_inputs,
-                "output_size": 3,
-                "hidden_layers": layers,
-                "neurons": bn_widths,
-                "hidden_activation": "relu",
-                "output_activation": "sigmoid",
-                "weight_init": "he",
-            },
+            label="Back Lateral (3-L)",
+            layer_widths=(w, w, w),
+            lateral_indices=(2,),
         ),
-        NetworkPreset(
+        TopologyArchetype(
             key="7",
-            label=f"Fourier Dual 192 ({fourier_inputs}->[{width}+{width}]-{width}->3)",
-            use_fourier=True,
-            network_config={
-                "input_size": fourier_inputs,
-                "output_size": 3,
-                "hidden_layers": 2,
-                "neurons": [width, width],
-                "hidden_activation": ["tanh", "tanh"],
-                "output_activation": "sigmoid",
-                "weight_init": "xavier",
-                "lateral_spec": lateral_cfg,
-            },
+            label="Front Lat-Bottleneck",
+            layer_widths=(w, bn, w),
+            lateral_indices=(0,),
         ),
-        NetworkPreset(
+        TopologyArchetype(
             key="8",
-            label=f"Fourier Lat-BN 214 ({fourier_inputs}->[{width}+{width}]-{bn_tag}->3)",
-            use_fourier=True,
-            network_config={
-                "input_size": fourier_inputs,
-                "output_size": 3,
-                "hidden_layers": layers,
-                "neurons": bn_widths,
-                "hidden_activation": ["tanh", "tanh", "tanh"],
-                "output_activation": "sigmoid",
-                "weight_init": "xavier",
-                "lateral_spec": lateral_cfg,
-            },
+            label="Back Lat-Bottleneck",
+            layer_widths=(w, bn, w),
+            lateral_indices=(2,),
+        ),
+        TopologyArchetype(
+            key="9",
+            label="Dual-Lat Sandwich",
+            layer_widths=(w, w, w),
+            lateral_indices=(0, 2),
+        ),
+        TopologyArchetype(
+            key="0",
+            label="Dual-Lat Bottleneck",
+            layer_widths=(w, bn, w),
+            lateral_indices=(0, 2),
         ),
     )
 
@@ -274,60 +231,64 @@ def load_image_targets(
 
 class ImageApproxSession:
     """
-    Manages image targets, active MLP preset, and mini-batch training.
+    Manages interactive archetypes, layer activations, and Adam optimization.
     """
 
     def __init__(self) -> None:
         """
-        Initializes presets, image targets, and default training state.
+        Initializes topologies, image buffers, and interactive state.
         """
         self.grid_size: int = max(8, int(config.IMAGE_GRID_SIZE))
-        self.hidden_layers: int = max(0, int(config.IMAGE_HIDDEN_LAYERS))
         self.hidden_neurons: int = max(1, int(config.IMAGE_HIDDEN_NEURONS))
         self.batch_size: int = max(1, int(config.IMAGE_BATCH_SIZE))
         self.steps_per_frame: int = max(1, int(config.IMAGE_STEPS_PER_FRAME))
         self.learning_rate: float = float(config.IMAGE_LEARNING_RATE)
         self.fourier_freqs: int = max(1, int(config.IMAGE_FOURIER_FREQS))
 
-        self.presets: Tuple[NetworkPreset, ...] = build_presets(
-            self.hidden_layers, self.hidden_neurons, self.fourier_freqs
+        self.archetypes: Tuple[TopologyArchetype, ...] = build_archetypes(
+            self.hidden_neurons
         )
         self.images: List[Tuple[str, NDArray[np.uint8]]] = (
             load_image_targets(config.IMAGE_DIR, self.grid_size)
         )
 
-        self.preset_idx: int = 0
+        self.archetype_idx: int = 0
         self.image_idx: int = 0
+        self.use_fourier: bool = True
         self.paused: bool = False
+        self.selected_slot_idx: int = 0
+
+        self.slot_activations: List[str] = []
         self.step_count: int = 0
         self.last_loss: float = 0.0
+        self.smoothed_match: float = 0.0
         self.match_history: List[float] = []
 
         self.features: FloatArray = np.empty((0, 2), dtype=np.float32)
         self.input_labels: Tuple[str, ...] = ("X", "Y")
         self.target_flat: FloatArray = np.empty((0, 3), dtype=np.float32)
-        self.network: NeuralNetwork = NeuralNetwork.from_config(
-            self.presets[0].network_config
-        )
+
         self.loss_fn: LossMeanSquaredError = LossMeanSquaredError()
         self.optimizer: OptimizerAdam = OptimizerAdam(
             learning_rate=self.learning_rate
         )
+        self.network: NeuralNetwork = None
 
         self._sync_target_buffer()
+        self._init_slot_activations()
         self.reset_training()
 
     @property
-    def active_preset(self) -> NetworkPreset:
+    def active_archetype(self) -> TopologyArchetype:
         """
-        Returns the currently selected network preset.
+        Returns the currently active topology specification.
         """
-        return self.presets[self.preset_idx]
+        return self.archetypes[self.archetype_idx]
 
     @property
     def active_image_name(self) -> str:
         """
-        Returns display name of the active target image.
+        Returns filename of the active target picture.
         """
         return self.images[self.image_idx][0]
 
@@ -341,7 +302,7 @@ class ImageApproxSession:
     @property
     def match_percent(self) -> float:
         """
-        Returns estimated color match percentage [0.0, 100.0] from MSE.
+        Returns raw estimated color match percentage [0.0, 100.0] from MSE.
         """
         if self.step_count <= 0:
             return 0.0
@@ -349,40 +310,103 @@ class ImageApproxSession:
         return max(0.0, min(100.0, (1.0 - rmse) * 100.0))
 
     @property
+    def smoothed_match_percent(self) -> float:
+        """
+        Returns EMA-smoothed color match percentage to eliminate jitter.
+        """
+        return self.smoothed_match
+
+    @property
+    def layer_slots(self) -> Tuple[LayerSlot, ...]:
+        """
+        Builds ordered metadata list of visible layer columns for the UI.
+        """
+        arch = self.active_archetype
+        slots: List[LayerSlot] = []
+        slot_counter = 0
+
+        for l_idx, width in enumerate(arch.layer_widths):
+            h_tag = f"H-{l_idx + 1}"
+            act = self.slot_activations[slot_counter]
+            slots.append(
+                LayerSlot(
+                    slot_idx=slot_counter,
+                    layer_idx=l_idx,
+                    is_side=False,
+                    tag=h_tag,
+                    width=width,
+                    activation=act,
+                )
+            )
+            slot_counter += 1
+
+            if l_idx in arch.lateral_indices:
+                s_tag = f"S-{l_idx + 1}"
+                s_act = self.slot_activations[slot_counter]
+                slots.append(
+                    LayerSlot(
+                        slot_idx=slot_counter,
+                        layer_idx=l_idx,
+                        is_side=True,
+                        tag=s_tag,
+                        width=width,
+                        activation=s_act,
+                    )
+                )
+                slot_counter += 1
+
+        return tuple(slots)
+
+    @property
+    def total_neurons(self) -> int:
+        """
+        Calculates total neuron count across all hidden and lateral slots.
+        """
+        return sum(slot.width for slot in self.layer_slots)
+
+    @property
+    def total_weights(self) -> int:
+        """
+        Calculates exact count of all trainable weights and biases in model.
+        """
+        if self.network is None:
+            return 0
+        return sum(
+            l.weights.size + l.biases.size
+            for l in self.network.trainable_layers
+        )
+
+    @property
     def layer_headers(self) -> Tuple[str, ...]:
         """
-        Returns column headers matching active network topology.
+        Returns graph column titles matching active layer slots.
         """
-        cfg = self.active_preset.network_config
-        lat_spec = cfg.get("lateral_spec", {})
-        h_layers = int(cfg.get("hidden_layers", self.hidden_layers))
-
-        if not lat_spec:
-            headers = ["INP"]
-            headers.extend(f"H-{idx + 1}" for idx in range(h_layers))
-            headers.append("OUT")
-            return tuple(headers)
-
         headers = ["INP"]
-        for idx in range(h_layers):
-            headers.append(f"H-{idx + 1}")
-            if idx in lat_spec:
-                headers.append(f"S-{idx + 1}")
+        headers.extend(slot.tag for slot in self.layer_slots)
         headers.append("OUT")
         return tuple(headers)
 
-    def select_preset(self, index: int) -> None:
+    def select_archetype(self, index: int) -> None:
         """
-        Switches active network preset and restarts training from scratch.
+        Switches base hidden topology and restarts training.
         """
-        if not 0 <= index < len(self.presets):
+        if not 0 <= index < len(self.archetypes):
             return
-        self.preset_idx = index
+        self.archetype_idx = index
+        self.selected_slot_idx = 0
+        self._init_slot_activations()
+        self.reset_training()
+
+    def toggle_fourier(self) -> None:
+        """
+        Toggles input coordinate encoding between Raw (X, Y) and Fourier.
+        """
+        self.use_fourier = not self.use_fourier
         self.reset_training()
 
     def select_image(self, delta: int) -> None:
         """
-        Cycles to another target image and restarts training.
+        Cycles target image buffer forward or backward.
         """
         if len(self.images) <= 1:
             return
@@ -390,23 +414,43 @@ class ImageApproxSession:
         self._sync_target_buffer()
         self.reset_training()
 
+    def cycle_layer_activation(self, slot_idx: int, delta: int) -> None:
+        """
+        Steps the selected layer's activation across the palette and resets.
+        """
+        if not 0 <= slot_idx < len(self.slot_activations):
+            return
+
+        curr_act = self.slot_activations[slot_idx]
+        curr_pos = (
+            ACTIVATION_PALETTE.index(curr_act)
+            if curr_act in ACTIVATION_PALETTE
+            else 0
+        )
+        new_pos = (curr_pos + delta) % len(ACTIVATION_PALETTE)
+        self.slot_activations[slot_idx] = ACTIVATION_PALETTE[new_pos]
+        self.reset_training()
+
     def reset_training(self) -> None:
         """
-        Rebuilds the active network and optimizer with fresh weights.
+        Reconstructs the neural network and resets optimizer and telemetry.
         """
-        preset = self.active_preset
         self.features, self.input_labels = build_coordinate_features(
-            self.grid_size, preset.use_fourier, self.fourier_freqs
+            self.grid_size, self.use_fourier, self.fourier_freqs
         )
-        self.network = NeuralNetwork.from_config(preset.network_config)
+        in_size = self.features.shape[1]
+        cfg = self._build_network_config(in_size)
+
+        self.network = NeuralNetwork.from_config(cfg)
         self.optimizer = OptimizerAdam(learning_rate=self.learning_rate)
         self.step_count = 0
         self.last_loss = 0.0
+        self.smoothed_match = 0.0
         self.match_history.clear()
 
     def step_batch(self) -> None:
         """
-        Executes configured number of mini-batch backpropagation steps.
+        Executes mini-batch updates and records smoothed match progress.
         """
         if self.paused:
             return
@@ -430,11 +474,17 @@ class ImageApproxSession:
             self.optimizer.step(self.network.trainable_layers)
             self.step_count += 1
 
-        self.match_history.append(self.match_percent)
+        curr_match = self.match_percent
+        if self.smoothed_match <= 0.0:
+            self.smoothed_match = curr_match
+        else:
+            self.smoothed_match = 0.90 * self.smoothed_match + 0.10 * curr_match
+
+        self.match_history.append(self.smoothed_match)
 
     def render_prediction_grid(self) -> NDArray[np.uint8]:
         """
-        Evaluates all coordinates and returns a uint8 RGB image grid.
+        Evaluates grid coordinates and returns uint8 RGB display array.
         """
         preds = self.network.forward(self.features, training=False)
         rgb = np.clip(preds * 255.0, 0.0, 255.0).astype(np.uint8)
@@ -442,7 +492,7 @@ class ImageApproxSession:
 
     def inspect_pixel(self, px: int, py: int) -> List[List[float]]:
         """
-        Runs a single-pixel forward pass and exports layer activations.
+        Runs a single-pixel forward pass and exports activation columns.
         """
         safe_x = max(0, min(self.grid_size - 1, px))
         safe_y = max(0, min(self.grid_size - 1, py))
@@ -451,9 +501,56 @@ class ImageApproxSession:
         self.network.forward(self.features[flat_idx], training=False)
         return self.network.export_activations(sample_idx=0)
 
+    def _init_slot_activations(self) -> None:
+        """
+        Initializes default activations (Tanh for trunks, ReLU for sides).
+        """
+        arch = self.active_archetype
+        acts: List[str] = []
+        for l_idx in range(len(arch.layer_widths)):
+            acts.append("tanh")
+            if l_idx in arch.lateral_indices:
+                acts.append("relu")
+        self.slot_activations = acts
+
+    def _build_network_config(self, in_size: int) -> Dict[str, Any]:
+        """
+        Compiles configuration dictionary for active archetype and slots.
+        """
+        arch = self.active_archetype
+        h_acts: List[str] = []
+        lat_spec: Dict[int, Dict[str, Any]] = {}
+        slot_ptr = 0
+
+        for l_idx in range(len(arch.layer_widths)):
+            trunk_act = self.slot_activations[slot_ptr]
+            h_acts.append(trunk_act)
+            slot_ptr += 1
+
+            if l_idx in arch.lateral_indices:
+                side_act = self.slot_activations[slot_ptr]
+                slot_ptr += 1
+                lat_spec[l_idx] = {
+                    "activation": side_act,
+                    "weight_init": _INIT_MAP.get(side_act, "he"),
+                    "trunk_init": _INIT_MAP.get(trunk_act, "xavier"),
+                }
+
+        first_act = h_acts[0] if h_acts else "tanh"
+        return {
+            "input_size": in_size,
+            "output_size": 3,
+            "hidden_layers": len(arch.layer_widths),
+            "neurons": list(arch.layer_widths),
+            "hidden_activation": h_acts,
+            "output_activation": "sigmoid",
+            "weight_init": _INIT_MAP.get(first_act, "xavier"),
+            "lateral_spec": lat_spec,
+        }
+
     def _sync_target_buffer(self) -> None:
         """
-        Flattens and normalizes the active target image into [0.0, 1.0].
+        Flattens and normalizes active target picture into [0.0, 1.0].
         """
         raw = self.target_grid.reshape(-1, 3).astype(np.float32)
         self.target_flat = raw / np.float32(255.0)

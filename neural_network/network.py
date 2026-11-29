@@ -20,6 +20,7 @@ import numpy as np
 from numpy.typing import DTypeLike, NDArray
 
 from neural_network.math import (
+    ActivationLeakyReLU,
     ActivationLinear,
     ActivationReLU,
     ActivationSigmoid,
@@ -38,6 +39,7 @@ LayerComponent = Union[
     LayerDropout,
     ActivationLinear,
     ActivationReLU,
+    ActivationLeakyReLU,
     ActivationTanh,
     ActivationSigmoid,
     SoftmaxLayer,
@@ -45,6 +47,7 @@ LayerComponent = Union[
 _ACTIVATION_TYPES = (
     ActivationLinear,
     ActivationReLU,
+    ActivationLeakyReLU,
     ActivationTanh,
     ActivationSigmoid,
     SoftmaxLayer,
@@ -55,13 +58,15 @@ def _create_activation(
     name: str, kwargs: Optional[Dict[str, Any]] = None
 ) -> LayerComponent:
     """
-    Instantiates an activation layer by name.
+    Instantiates an activation layer by name across the 5-function palette.
     """
     key = name.lower()
     if key == "linear":
         return ActivationLinear()
     if key == "relu":
         return ActivationReLU()
+    if key in ("leaky_relu", "leakyrelu"):
+        return ActivationLeakyReLU(**(kwargs or {}))
     if key == "tanh":
         return ActivationTanh()
     if key == "sigmoid":
@@ -172,13 +177,16 @@ class NeuralNetwork:
         ):
             if idx in lat_specs:
                 spec = lat_specs[idx]
+                trunk_init = spec.get("trunk_init", weight_init)
+                side_init = spec.get("weight_init", "he")
+                side_act = spec.get("activation", "relu")
                 lat_block = LateralDenseBlock(
                     prev_size,
                     width,
                     trunk_activation=act_name,
-                    side_activation=spec.get("activation", "relu"),
-                    trunk_init=weight_init,
-                    side_init=spec.get("weight_init", "he"),
+                    side_activation=side_act,
+                    trunk_init=trunk_init,
+                    side_init=side_init,
                     weight_scale=weight_scale,
                     weight_l1=weight_l1,
                     weight_l2=weight_l2,

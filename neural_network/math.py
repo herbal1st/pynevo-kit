@@ -365,6 +365,63 @@ class ActivationReLU:
         return outputs
 
 
+class ActivationLeakyReLU:
+    """
+    Leaky Rectified Linear Unit activation with gentle negative slope.
+    """
+
+    def __init__(self, slope: float = 0.01) -> None:
+        """
+        Initializes LeakyReLU with negative slope coefficient.
+        """
+        self.slope: float = float(slope)
+        self.inputs: Optional[FloatArray] = None
+        self.output: Optional[FloatArray] = None
+        self.dinputs: Optional[FloatArray] = None
+
+    def forward(
+        self,
+        input_data: FloatArray,
+        out_buffer: Optional[FloatArray] = None,
+        training: bool = False,
+    ) -> FloatArray:
+        """
+        Computes max(slope * x, x) element-wise.
+        """
+        if training:
+            self.inputs = input_data
+
+        slp = input_data.dtype.type(self.slope)
+        res = np.where(input_data > 0, input_data, input_data * slp)
+        if out_buffer is not None:
+            np.copyto(out_buffer, res)
+            self.output = out_buffer
+            return self.output
+
+        self.output = res
+        return self.output
+
+    def backward(self, dvalues: FloatArray) -> FloatArray:
+        """
+        Passes dvalues where inputs were positive; scales by slope otherwise.
+        """
+        if self.inputs is None:
+            raise RuntimeError(
+                "Call forward(..., training=True) before backward()."
+            )
+
+        slp = dvalues.dtype.type(self.slope)
+        grad = np.where(self.inputs > 0, dvalues, dvalues * slp)
+        self.dinputs = grad.astype(dvalues.dtype, copy=False)
+        return self.dinputs
+
+    def predictions(self, outputs: FloatArray) -> FloatArray:
+        """
+        Returns activated outputs directly.
+        """
+        return outputs
+
+
 class ActivationTanh:
     """
     Hyperbolic tangent activation function.
@@ -654,13 +711,15 @@ class LateralDenseBlock:
     @staticmethod
     def _make_act(name: str):
         """
-        Internal activation factory for lateral branches.
+        Internal activation factory supporting the full 5-function palette.
         """
         key = name.lower()
         if key == "tanh":
             return ActivationTanh()
         if key == "relu":
             return ActivationReLU()
+        if key in ("leaky_relu", "leakyrelu"):
+            return ActivationLeakyReLU()
         if key == "linear":
             return ActivationLinear()
         if key == "sigmoid":
