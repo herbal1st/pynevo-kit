@@ -42,7 +42,7 @@ def load_image_targets(
     image_dir: str, grid_size: int
 ) -> List[Tuple[str, NDArray[np.uint8]]]:
     """
-    Loads and downscales images from image_dir, or returns fallback.
+    Loads and aspect-scales images from image_dir, or returns fallback.
     """
     folder = Path(image_dir)
     loaded: List[Tuple[str, NDArray[np.uint8]]] = []
@@ -56,8 +56,12 @@ def load_image_targets(
         for path in paths:
             try:
                 raw_surf = pygame.image.load(str(path))
+                orig_w, orig_h = raw_surf.get_size()
+                target_w, target_h = _compute_scaled_size(
+                    orig_w, orig_h, grid_size
+                )
                 scaled = pygame.transform.smoothscale(
-                    raw_surf, (grid_size, grid_size)
+                    raw_surf, (target_w, target_h)
                 )
                 arr = pygame.surfarray.array3d(scaled).astype(np.uint8)
                 loaded.append((path.name, arr))
@@ -69,3 +73,20 @@ def load_image_targets(
             ("Procedural Pattern", create_fallback_pattern(grid_size))
         )
     return loaded
+
+
+def _compute_scaled_size(
+    orig_w: int, orig_h: int, max_side: int
+) -> Tuple[int, int]:
+    """
+    Scales dimensions so the longest edge equals max_side.
+    """
+    if orig_w <= 0 or orig_h <= 0:
+        return max_side, max_side
+
+    if orig_w >= orig_h:
+        scaled_h = max(8, int(round(max_side * (orig_h / float(orig_w)))))
+        return max_side, scaled_h
+
+    scaled_w = max(8, int(round(max_side * (orig_w / float(orig_h)))))
+    return scaled_w, max_side

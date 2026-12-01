@@ -34,7 +34,7 @@ class ImageApproxSession:
         """
         Initializes topologies, image buffers, and training network state.
         """
-        self.grid_size: int = max(8, int(config.IMAGE_GRID_SIZE))
+        self.max_grid_size: int = max(8, int(config.IMAGE_GRID_SIZE))
         self.hidden_neurons: int = max(1, int(config.IMAGE_HIDDEN_NEURONS))
         self.batch_size: int = max(1, int(config.IMAGE_BATCH_SIZE))
         self.steps_per_frame: int = max(1, int(config.IMAGE_STEPS_PER_FRAME))
@@ -45,7 +45,7 @@ class ImageApproxSession:
             self.hidden_neurons
         )
         self.images: List[Tuple[str, NDArray[np.uint8]]] = (
-            load_image_targets(config.IMAGE_DIR, self.grid_size)
+            load_image_targets(config.IMAGE_DIR, self.max_grid_size)
         )
 
         self.archetype_idx: int = 0
@@ -93,9 +93,23 @@ class ImageApproxSession:
     @property
     def target_grid(self) -> NDArray[np.uint8]:
         """
-        Returns (grid_size, grid_size, 3) uint8 array of target image.
+        Returns (grid_w, grid_h, 3) uint8 array of target image.
         """
         return self.images[self.image_idx][1]
+
+    @property
+    def grid_w(self) -> int:
+        """
+        Returns horizontal pixel resolution of active target image.
+        """
+        return int(self.target_grid.shape[0])
+
+    @property
+    def grid_h(self) -> int:
+        """
+        Returns vertical pixel resolution of active target image.
+        """
+        return int(self.target_grid.shape[1])
 
     @property
     def match_percent(self) -> float:
@@ -145,9 +159,9 @@ class ImageApproxSession:
         """
         Returns graph column titles matching active layer slots.
         """
-        headers = ["INP"]
+        headers = ["I"]
         headers.extend(slot.tag for slot in self.layer_slots)
-        headers.append("OUT")
+        headers.append("O")
         return tuple(headers)
 
     def select_archetype(self, index: int) -> None:
@@ -200,7 +214,7 @@ class ImageApproxSession:
         Reconstructs the neural network and resets optimizer and telemetry.
         """
         self.features, self.input_labels = build_coordinate_features(
-            self.grid_size, self.use_fourier, self.fourier_freqs
+            self.grid_w, self.grid_h, self.use_fourier, self.fourier_freqs
         )
         self.network = self._build_initial_network()
         self.optimizer = OptimizerAdam(learning_rate=self.learning_rate)
@@ -256,18 +270,16 @@ class ImageApproxSession:
 
         preds = self.network.forward(self.features, training=False)
         rgb = np.clip(preds * 255.0, 0.0, 255.0).astype(np.uint8)
-        self._cached_pred_grid = rgb.reshape(
-            self.grid_size, self.grid_size, 3
-        )
+        self._cached_pred_grid = rgb.reshape(self.grid_w, self.grid_h, 3)
         return self._cached_pred_grid
 
     def inspect_pixel(self, px: int, py: int) -> List[List[float]]:
         """
         Runs a single-pixel forward pass and exports activation columns.
         """
-        safe_x = max(0, min(self.grid_size - 1, px))
-        safe_y = max(0, min(self.grid_size - 1, py))
-        flat_idx = (safe_x * self.grid_size) + safe_y
+        safe_x = max(0, min(self.grid_w - 1, px))
+        safe_y = max(0, min(self.grid_h - 1, py))
+        flat_idx = (safe_x * self.grid_h) + safe_y
 
         self.network.forward(self.features[flat_idx], training=False)
         return self.network.export_activations(sample_idx=0)

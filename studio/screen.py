@@ -13,6 +13,7 @@ from studio.workbench_ui import (
     DemoLayout,
     build_chart_backdrop,
     compute_layout,
+    compute_media_rect,
     compute_slot_rects,
     draw_crosshair,
     draw_footer,
@@ -56,8 +57,6 @@ class ImageApproxScreen:
         self.layout: DemoLayout = compute_layout(self.win_w, self.win_h)
         self.session: ImageApproxSession = ImageApproxSession()
 
-        self.grid_size: int = self.session.grid_size
-        self.panel_side: int = self.layout.left_rect.w
         self.chart_span: float = DEFAULT_CHART_SPAN
         self._pred_dirty: bool = True
 
@@ -70,31 +69,33 @@ class ImageApproxScreen:
         )
 
         self.title_font: pygame.font.Font = pygame.font.SysFont(
-            "monospace", 14, bold=True
+            "monospace", 17, bold=True
         )
         self.badge_font: pygame.font.Font = pygame.font.SysFont(
-            "monospace", 10, bold=True
+            "monospace", 12, bold=True
         )
         self.body_font: pygame.font.Font = pygame.font.SysFont(
-            "monospace", 12, bold=False
+            "monospace", 14, bold=False
+        )
+        self.media_font: pygame.font.Font = pygame.font.SysFont(
+            "monospace", 16, bold=True
+        )
+        self.hint_font: pygame.font.Font = pygame.font.SysFont(
+            "monospace", 14, bold=False
         )
 
         self.chart_backdrop: pygame.Surface = build_chart_backdrop(
             self.layout.chart_rect
         )
-        self._target_small: pygame.Surface = pygame.Surface(
-            (self.grid_size, self.grid_size)
-        )
-        self._pred_small: pygame.Surface = pygame.Surface(
-            (self.grid_size, self.grid_size)
-        )
-        self._target_scaled: pygame.Surface = pygame.Surface(
-            (self.panel_side, self.panel_side)
-        )
-        self._pred_scaled: pygame.Surface = pygame.Surface(
-            (self.panel_side, self.panel_side)
-        )
 
+        self._left_media_rect: pygame.Rect = self.layout.left_rect.copy()
+        self._right_media_rect: pygame.Rect = self.layout.right_rect.copy()
+        self._target_small: pygame.Surface = pygame.Surface((8, 8))
+        self._pred_small: pygame.Surface = pygame.Surface((8, 8))
+        self._target_scaled: pygame.Surface = pygame.Surface((8, 8))
+        self._pred_scaled: pygame.Surface = pygame.Surface((8, 8))
+
+        self._sync_media_buffers()
         self._refresh_target_surface()
         self._refresh_prediction_surface()
 
@@ -138,8 +139,13 @@ class ImageApproxScreen:
         slot_rects = compute_slot_rects(
             self.layout.info_rect, len(self.session.layer_slots)
         )
+        grid_w = self.session.grid_w
+        grid_h = self.session.grid_h
         px, py = resolve_probe_pixel(
-            pygame.mouse.get_pos(), self.layout, self.grid_size
+            pygame.mouse.get_pos(),
+            (self._left_media_rect, self._right_media_rect),
+            grid_w,
+            grid_h,
         )
         activations = self.session.inspect_pixel(px, py)
 
@@ -147,8 +153,6 @@ class ImageApproxScreen:
         self.graph.layer_headers = self.session.layer_headers
 
         surface.fill(config.COLOR_BG)
-        surface.blit(self._target_scaled, self.layout.left_rect.topleft)
-        surface.blit(self._pred_scaled, self.layout.right_rect.topleft)
         pygame.draw.rect(
             surface, config.COLOR_BORDER, self.layout.left_rect, 1
         )
@@ -156,11 +160,20 @@ class ImageApproxScreen:
             surface, config.COLOR_BORDER, self.layout.right_rect, 1
         )
 
+        surface.blit(self._target_scaled, self._left_media_rect.topleft)
+        surface.blit(self._pred_scaled, self._right_media_rect.topleft)
+        pygame.draw.rect(
+            surface, config.COLOR_BORDER, self._left_media_rect, 1
+        )
+        pygame.draw.rect(
+            surface, config.COLOR_BORDER, self._right_media_rect, 1
+        )
+
         draw_crosshair(
-            surface, self.layout.left_rect, px, py, self.grid_size
+            surface, self._left_media_rect, px, py, grid_w, grid_h
         )
         draw_crosshair(
-            surface, self.layout.right_rect, px, py, self.grid_size
+            surface, self._right_media_rect, px, py, grid_w, grid_h
         )
 
         draw_info_card(
@@ -190,7 +203,8 @@ class ImageApproxScreen:
             self.win_h,
             f"IMAGE: {self.session.active_image_name}",
             _IMAGE_HINT,
-            self.body_font,
+            self.media_font,
+            self.hint_font,
         )
 
     def _handle_mouse_down(
@@ -217,6 +231,7 @@ class ImageApproxScreen:
         if clicked_left or clicked_right:
             self.session.select_image(delta)
             self.chart_span = DEFAULT_CHART_SPAN
+            self._sync_media_buffers()
             self._refresh_target_surface()
             self._pred_dirty = True
 
@@ -264,6 +279,7 @@ class ImageApproxScreen:
             step = -1 if (event.mod & pygame.KMOD_SHIFT) else 1
             self.session.select_image(step)
             self.chart_span = DEFAULT_CHART_SPAN
+            self._sync_media_buffers()
             self._refresh_target_surface()
             self._pred_dirty = True
         elif event.key == pygame.K_z:
@@ -278,6 +294,25 @@ class ImageApproxScreen:
 
         return None
 
+    def _sync_media_buffers(self) -> None:
+        """
+        Reallocates display surfaces and rects to match active image ratio.
+        """
+        grid_w = self.session.grid_w
+        grid_h = self.session.grid_h
+        self._left_media_rect = compute_media_rect(
+            self.layout.left_rect, grid_w, grid_h
+        )
+        self._right_media_rect = compute_media_rect(
+            self.layout.right_rect, grid_w, grid_h
+        )
+        disp_size = (self._left_media_rect.w, self._left_media_rect.h)
+
+        self._target_small = pygame.Surface((grid_w, grid_h))
+        self._pred_small = pygame.Surface((grid_w, grid_h))
+        self._target_scaled = pygame.Surface(disp_size)
+        self._pred_scaled = pygame.Surface(disp_size)
+
     def _refresh_target_surface(self) -> None:
         """
         Blits and scales the active target image onto the display surface.
@@ -287,7 +322,7 @@ class ImageApproxScreen:
         )
         pygame.transform.scale(
             self._target_small,
-            (self.panel_side, self.panel_side),
+            (self._left_media_rect.w, self._left_media_rect.h),
             self._target_scaled,
         )
 
@@ -299,6 +334,6 @@ class ImageApproxScreen:
         pygame.surfarray.blit_array(self._pred_small, pred_grid)
         pygame.transform.scale(
             self._pred_small,
-            (self.panel_side, self.panel_side),
+            (self._right_media_rect.w, self._right_media_rect.h),
             self._pred_scaled,
         )

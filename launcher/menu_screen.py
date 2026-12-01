@@ -15,7 +15,7 @@ class MenuScreen:
     """
 
     _HEADER_HEIGHT: int = 92
-    _FOOTER_HEIGHT: int = 44
+    _FOOTER_HEIGHT: int = 52
 
     def __init__(
         self,
@@ -49,7 +49,7 @@ class MenuScreen:
             "monospace", 12, bold=True
         )
         self.hint_font: pygame.font.Font = pygame.font.SysFont(
-            "monospace", 12, bold=False
+            "monospace", 14, bold=False
         )
 
         self._header_y, self._card_rects = self._compute_layout()
@@ -274,6 +274,6 @@ class MenuScreen:
             hint, True, self.theme.color_muted
         )
         hint_rect = hint_surf.get_rect(
-            center=(self.win_w // 2, self.win_h - 20)
+            center=(self.win_w // 2, self.win_h - 24)
         )
         surface.blit(hint_surf, hint_rect)

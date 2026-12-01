@@ -84,27 +84,33 @@ class DemoLayout:
 
 def compute_layout(width: int, height: int) -> DemoLayout:
     """
-    Computes flush top-to-bottom left/right panels and center graph.
+    Computes 16:9-safe flush 3-column workbench bounds with taller cards.
     """
     pad = 20
     gap = 16
-    card_h = 74
-    card_gap = 10
-    footer_h = 42
+    card_h = 126
+    card_gap = 12
+    footer_h = 64
+    min_graph_w = 360
 
     avail_h = height - (2 * pad) - footer_h
-    img_side = max(120, avail_h - card_h - card_gap)
-    img_y = pad + card_h + card_gap
+    max_side_h = avail_h - card_h - card_gap
+    max_side_w = (width - (2 * pad) - (2 * gap) - min_graph_w) // 2
+    img_side = max(120, min(max_side_h, max_side_w))
+
+    block_h = card_h + card_gap + img_side
+    top_y = pad + max(0, (avail_h - block_h) // 2)
+    img_y = top_y + card_h + card_gap
 
     right_x = width - pad - img_side
-    info_rect = pygame.Rect(pad, pad, img_side, card_h)
+    info_rect = pygame.Rect(pad, top_y, img_side, card_h)
     left_rect = pygame.Rect(pad, img_y, img_side, img_side)
-    chart_rect = pygame.Rect(right_x, pad, img_side, card_h)
+    chart_rect = pygame.Rect(right_x, top_y, img_side, card_h)
     right_rect = pygame.Rect(right_x, img_y, img_side, img_side)
 
     center_x = left_rect.right + gap
     center_w = max(120, right_rect.left - gap - center_x)
-    graph_rect = pygame.Rect(center_x, pad, center_w, avail_h)
+    graph_rect = pygame.Rect(center_x, top_y, center_w, block_h)
 
     return DemoLayout(
         left_rect=left_rect,
@@ -113,6 +119,22 @@ def compute_layout(width: int, height: int) -> DemoLayout:
         chart_rect=chart_rect,
         graph_rect=graph_rect,
     )
+
+
+def compute_media_rect(
+    container: pygame.Rect, grid_w: int, grid_h: int
+) -> pygame.Rect:
+    """
+    Computes centered aspect-preserving rect inside a square container.
+    """
+    safe_w = max(1, grid_w)
+    safe_h = max(1, grid_h)
+    scale = min(container.w / float(safe_w), container.h / float(safe_h))
+    disp_w = max(1, int(round(safe_w * scale)))
+    disp_h = max(1, int(round(safe_h * scale)))
+    disp_x = container.x + (container.w - disp_w) // 2
+    disp_y = container.y + (container.h - disp_h) // 2
+    return pygame.Rect(disp_x, disp_y, disp_w, disp_h)
 
 
 def compute_slot_rects(
@@ -124,12 +146,12 @@ def compute_slot_rects(
     if num_slots <= 0:
         return []
 
-    pad_x = 8
-    gap_x = 6
+    pad_x = 10
+    gap_x = 8
     avail_w = max(10, info_rect.w - (2 * pad_x))
     badge_w = max(24, (avail_w - (num_slots - 1) * gap_x) // num_slots)
-    badge_h = 22
-    badge_y = info_rect.y + 26
+    badge_h = 36
+    badge_y = info_rect.y + 42
 
     rects: List[pygame.Rect] = []
     for i in range(num_slots):
@@ -139,19 +161,22 @@ def compute_slot_rects(
 
 
 def resolve_probe_pixel(
-    mouse_pos: Tuple[int, int], layout: DemoLayout, grid_size: int
+    mouse_pos: Tuple[int, int],
+    media_rects: Sequence[pygame.Rect],
+    grid_w: int,
+    grid_h: int,
 ) -> Tuple[int, int]:
     """
-    Maps hovered image coordinates to grid pixels, defaulting to (0, 0).
+    Maps hovered media coordinates to grid pixels, defaulting to (0, 0).
     """
     mx, my = mouse_pos
-    for rect in (layout.left_rect, layout.right_rect):
+    for rect in media_rects:
         if rect.collidepoint(mx, my):
-            px = int(((mx - rect.x) / float(rect.w)) * grid_size)
-            py = int(((my - rect.y) / float(rect.h)) * grid_size)
+            px = int(((mx - rect.x) / float(rect.w)) * grid_w)
+            py = int(((my - rect.y) / float(rect.h)) * grid_h)
             return (
-                max(0, min(grid_size - 1, px)),
-                max(0, min(grid_size - 1, py)),
+                max(0, min(grid_w - 1, px)),
+                max(0, min(grid_h - 1, py)),
             )
     return 0, 0
 
@@ -175,9 +200,9 @@ def build_chart_backdrop(rect: pygame.Rect) -> pygame.Surface:
     surf.fill(config.COLOR_BG)
 
     guide_layer = pygame.Surface((rect.w, rect.h), pygame.SRCALPHA)
-    pad_x = 8
-    top_y = 22
-    bot_y = rect.h - 6
+    pad_x = 10
+    top_y = 36
+    bot_y = rect.h - 10
     span_h = max(1, bot_y - top_y)
 
     for ratio in (0.25, 0.50, 0.75):
@@ -200,13 +225,14 @@ def draw_crosshair(
     rect: pygame.Rect,
     px: int,
     py: int,
-    grid_size: int,
+    grid_w: int,
+    grid_h: int,
 ) -> None:
     """
-    Draws a crisp reticle on a media panel at pixel coordinate (px, py).
+    Draws a crisp reticle on a media rect at pixel coordinate (px, py).
     """
-    cx = rect.x + int(((px + 0.5) / float(grid_size)) * rect.w)
-    cy = rect.y + int(((py + 0.5) / float(grid_size)) * rect.h)
+    cx = rect.x + int(((px + 0.5) / float(grid_w)) * rect.w)
+    cy = rect.y + int(((py + 0.5) / float(grid_h)) * rect.h)
     arm = 6
 
     pygame.draw.circle(surface, (0, 0, 0), (cx, cy), 5, 2)
@@ -240,7 +266,7 @@ def draw_info_card(
 
     title_text = f"[{arch.key}] {arch.label} [{in_mode}]{pause_str}"
     title_surf = title_font.render(title_text, True, config.COLOR_HEADER)
-    surface.blit(title_surf, (rect.x + 8, rect.y + 6))
+    surface.blit(title_surf, (rect.x + 10, rect.y + 10))
 
     slots = session.layer_slots
     sel_idx = session.selected_slot_idx
@@ -267,7 +293,7 @@ def draw_info_card(
         f"{session.total_weights:,} WEIGHTS"
     )
     stats_surf = body_font.render(stats_text, True, (215, 215, 225))
-    surface.blit(stats_surf, (rect.x + 8, rect.y + 53))
+    surface.blit(stats_surf, (rect.x + 10, rect.y + 92))
 
 
 def draw_match_chart(
@@ -291,26 +317,26 @@ def draw_match_chart(
 
     match_str = f"MATCH: {current_match:5.1f}%"
     match_surf = title_font.render(match_str, True, config.COLOR_HEADER)
-    surface.blit(match_surf, (rect.x + 8, rect.y + 4))
+    surface.blit(match_surf, (rect.x + 10, rect.y + 8))
 
     step_str = f"STEP: {step_count}"
     step_surf = body_font.render(step_str, True, (225, 225, 230))
-    step_rect = step_surf.get_rect(center=(rect.centerx, rect.y + 11))
+    step_rect = step_surf.get_rect(center=(rect.centerx, rect.y + 18))
     surface.blit(step_surf, step_rect)
 
     zoom_str = f"ZOOM: [{floor_str}-100]%"
     zoom_surf = body_font.render(zoom_str, True, config.COLOR_LABEL)
-    zoom_rect = zoom_surf.get_rect(topright=(rect.right - 8, rect.y + 5))
+    zoom_rect = zoom_surf.get_rect(topright=(rect.right - 10, rect.y + 10))
     surface.blit(zoom_surf, zoom_rect)
 
     if len(history) < 2:
         return
 
-    pad_x = 8
+    pad_x = 10
     left_x = rect.x + pad_x
     inner_w = max(2, rect.w - (2 * pad_x))
-    top_y = rect.y + 22
-    bot_y = rect.bottom - 6
+    top_y = rect.y + 36
+    bot_y = rect.bottom - 10
     span_h = max(1, bot_y - top_y)
 
     visible_history = history[-inner_w:]
@@ -333,17 +359,18 @@ def draw_footer(
     height: int,
     media_label: str,
     hint: str,
-    body_font: pygame.font.Font,
+    media_font: pygame.font.Font,
+    hint_font: pygame.font.Font,
 ) -> None:
     """
     Renders centered active media label and keyboard/mouse shortcut guide.
     """
-    media_surf = body_font.render(media_label, True, config.COLOR_LABEL)
-    media_rect = media_surf.get_rect(center=(width // 2, height - 26))
+    media_surf = media_font.render(media_label, True, config.COLOR_LABEL)
+    media_rect = media_surf.get_rect(center=(width // 2, height - 54))
     surface.blit(media_surf, media_rect)
 
-    hint_surf = body_font.render(hint, True, (170, 170, 185))
-    hint_rect = hint_surf.get_rect(center=(width // 2, height - 10))
+    hint_surf = hint_font.render(hint, True, (170, 170, 185))
+    hint_rect = hint_surf.get_rect(center=(width // 2, height - 24))
     surface.blit(hint_surf, hint_rect)
 
 

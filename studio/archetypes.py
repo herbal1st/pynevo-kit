@@ -141,7 +141,7 @@ def build_layer_slots(
     slot_counter = 0
 
     for l_idx, width in enumerate(archetype.layer_widths):
-        h_tag = f"H-{l_idx + 1}"
+        h_tag = f"H{l_idx + 1}"
         act = slot_activations[slot_counter]
         slots.append(
             LayerSlot(
@@ -156,7 +156,7 @@ def build_layer_slots(
         slot_counter += 1
 
         if l_idx in archetype.lateral_indices:
-            s_tag = f"S-{l_idx + 1}"
+            s_tag = f"S{l_idx + 1}"
             s_act = slot_activations[slot_counter]
             slots.append(
                 LayerSlot(

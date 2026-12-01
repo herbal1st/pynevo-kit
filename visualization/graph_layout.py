@@ -155,9 +155,9 @@ class GraphLayoutEngine:
         if not show_hidden and len(layer_headers) >= 2:
             return (layer_headers[0], layer_headers[-1])
 
-        headers: List[str] = ["INP"]
-        headers.extend(f"H-{idx + 1}" for idx in range(hidden_count))
-        headers.append("OUT")
+        headers: List[str] = ["I"]
+        headers.extend(f"H{idx + 1}" for idx in range(hidden_count))
+        headers.append("O")
         return tuple(headers)
 
     def _compute_header_height(

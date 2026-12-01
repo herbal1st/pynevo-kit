@@ -155,8 +155,8 @@ Facade         : Managed in visualization/network_graph.py (NetworkGraph).
                  - draw_activations(surface, activations): Accepts raw nested
                    sequences ([inputs, ..., outputs]) directly, usable even
                    without NeuralNetwork.
-                 - Dynamic Header Routing: Matches headers (INP, H-1, S-1,
-                   H-2, ..., OUT) to the active topology.
+                 - Dynamic Header Routing: Matches headers (I, H1, S1, H2, ...,
+                   O) to the active topology.
 
 Layout Engine  : Managed in visualization/graph_layout.py (GraphLayoutEngine).
                  - GraphTheme: Immutable dataclass holding spacing, text scale,
@@ -236,9 +236,10 @@ The 5-Function Activation Palette:
 
 3-Panel UI Layout (studio/workbench_ui.py & studio/screen.py):
 - Left Top Card  : Active preset title, [FOURIER]/[RAW] tag, clickable layer
-                   badges ([H-1:TANH 64N]) with blue focus ring, and macro
+                   badges ([H1:TANH 64N]) with blue focus ring, and macro
                    telemetry (TOTAL: N NEURONS | W WEIGHTS).
-- Left Panel     : Target image with live mouse inspection crosshairs.
+- Left Panel     : Target image scaled to native aspect ratio inside a square
+                   frame, with live mouse inspection crosshairs.
 - Center Panel   : Live NetworkGraph animating pixel (0, 0) or hovered pixel.
 - Right Top Card : Telemetry monitor showing smoothed MATCH %, STEP count, and
                    ZOOM depth, plus a trailing 1:1 pixel accuracy curve.

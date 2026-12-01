@@ -5,8 +5,8 @@ Global configuration settings for neural network visualization.
 from typing import Tuple
 
 # ------ Display & Window Settings ------
-SCREEN_WIDTH: int = 1800  # pixels
-SCREEN_HEIGHT: int = 840  # pixels
+SCREEN_WIDTH: int = 1600  # pixels
+SCREEN_HEIGHT: int = 900  # pixels
 FPS: int = 60  # hertz
 
 # ------ Image Approximation Settings ------

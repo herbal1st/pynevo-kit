@@ -10,13 +10,18 @@ from neural_network.layers import FloatArray
 
 
 def build_coordinate_features(
-    grid_size: int, use_fourier: bool, num_freqs: int
+    grid_w: int, grid_h: int, use_fourier: bool, num_freqs: int
 ) -> Tuple[FloatArray, Tuple[str, ...]]:
     """
-    Builds normalized (x, y) or Fourier-encoded features in [x, y] order.
+    Builds proportional (x, y) or Fourier features for (grid_w, grid_h).
     """
-    axis = np.linspace(-1.0, 1.0, grid_size, dtype=np.float32)
-    gx, gy = np.meshgrid(axis, axis, indexing="ij")
+    max_dim = float(max(1, grid_w, grid_h))
+    x_span = float(grid_w) / max_dim
+    y_span = float(grid_h) / max_dim
+
+    x_axis = np.linspace(-x_span, x_span, grid_w, dtype=np.float32)
+    y_axis = np.linspace(-y_span, y_span, grid_h, dtype=np.float32)
+    gx, gy = np.meshgrid(x_axis, y_axis, indexing="ij")
     x_flat = gx.reshape(-1, 1)
     y_flat = gy.reshape(-1, 1)
 
@@ -34,7 +39,7 @@ def build_coordinate_features(
                     np.cos(y_flat * scale),
                 ]
             )
-            tag = f"F{freq_idx + 1}"
+            tag = str(freq_idx + 1)
             labels.extend([f"SX{tag}", f"CX{tag}", f"SY{tag}", f"CY{tag}"])
 
     features = np.hstack(cols).astype(np.float32, copy=False)

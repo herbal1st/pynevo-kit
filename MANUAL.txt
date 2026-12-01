@@ -31,9 +31,10 @@ FPS                           : Target frame rate cap controlling display
 
 [IMAGE APPROXIMATION SETTINGS]
 -------------------------------------------------------------------------------
-IMAGE_GRID_SIZE               : Resolution in pixels (Width and Height) that
-                                target pictures are scaled to for training
-                                (e.g. 144 = 144x144 = 20,736 total pixels).
+IMAGE_GRID_SIZE               : Maximum pixel edge length (longest side) that
+                                target pictures are scaled to while preserving
+                                their natural aspect ratio (e.g. 144 scales a
+                                square image to 144x144 or 16:9 to 144x81).
                                 Higher values add sharpness at higher CPU cost.
                                 Metric: Pixels (int).
 
@@ -108,8 +109,8 @@ GRAPH_SHOW_LABELS             : Master switch for text labels beside the outer
                                 Metric: Toggle boolean (bool).
 
 GRAPH_SHOW_HEADERS            : Master switch for titles centered above each
-                                layer column (INP, H-1, S-1, OUT). Turning this
-                                off frees extra vertical room for neuron bars.
+                                layer column (I, H1, S1, O). Turning this off
+                                frees extra vertical room for neuron bars.
                                 Metric: Toggle boolean (bool).
 
 
