@@ -2,6 +2,11 @@
 Coordinate-based neural image approximation training session.
 """
 
+from typing import List, Optional, Tuple
+
+import numpy as np
+from numpy.typing import NDArray
+
 import config
 from neural_network.layers import FloatArray
 from neural_network.losses import LossMeanSquaredError

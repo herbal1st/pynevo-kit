@@ -23,7 +23,7 @@ def main() -> None:
             ),
             factory=ImageApproxScreen,
             badge="2D",
-            caption="Neural Media Studio - Image Approximation",
+            caption="PyNevo Kit - Image Approximation",
         ),
     ]
     app = LauncherApp(items)
