@@ -6,7 +6,7 @@ from typing import Dict, Iterable, Tuple
 
 import numpy as np
 
-from neural_network.math import FloatArray, NeuralDenseLayer
+from neural_network.layers import FloatArray, NeuralDenseLayer
 
 ParamPair = Tuple[FloatArray, FloatArray]
 AdamState = Tuple[FloatArray, FloatArray, FloatArray, FloatArray]

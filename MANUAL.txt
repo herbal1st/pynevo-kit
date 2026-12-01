@@ -13,164 +13,154 @@
 
 [DISPLAY & WINDOW SETTINGS]
 -------------------------------------------------------------------------------
-SCREEN_WIDTH                  : Default horizontal width of the window canvas
-                                in pixels when running standalone scripts or
-                                embedding components outside the main demo.
+SCREEN_WIDTH                  : Total horizontal pixel width of the shared
+                                application window (PyNevo Kit launcher menu
+                                and studio workbenches).
                                 Metric: Pixels (int).
 
-SCREEN_HEIGHT                 : Default vertical height of the window canvas
-                                in pixels when running standalone scripts or
-                                embedding components outside the main demo.
+SCREEN_HEIGHT                 : Total vertical pixel height of the shared
+                                application window (PyNevo Kit launcher menu
+                                and studio workbenches).
                                 Metric: Pixels (int).
 
-DEMO_WIDTH                    : Total horizontal pixel width of the main
-                                3-panel showcase window (main.py).
-                                Metric: Pixels (int).
-
-DEMO_HEIGHT                   : Total vertical pixel height of the main
-                                3-panel showcase window (main.py).
-                                Metric: Pixels (int).
-
-FPS                           : Target frame rate cap controlling refresh
-                                rate, animation fluidity, and how many
-                                training updates run each second.
+FPS                           : Target frame rate cap controlling display
+                                smoothness and how many times per second the
+                                studio updates training and redraws the UI.
                                 Metric: Hertz / Frames per second (int).
-
-
-[NETWORK GRAPH LAYOUT & TOGGLES]
--------------------------------------------------------------------------------
-GRAPH_RECT                    : Default bounding box (X, Y, Width, Height)
-                                allocated for the network graph when used as
-                                a standalone component.
-                                Metric: Bounding rect tuple (int x 4).
-
-GRAPH_SPACING                 : Outer pixel padding around the graph frame and
-                                horizontal gap between neighboring neuron
-                                columns and side text labels.
-                                Metric: Pixels (int).
-
-GRAPH_TEXT_SCALE              : Readability multiplier applied when fitting
-                                label and header font sizes into available
-                                column or header space.
-                                Metric: Scale ratio (float).
-
-GRAPH_MAX_LABEL_FONT_SIZE     : Upper font size ceiling for side text labels.
-                                Prevents text from growing oversized when
-                                layers have very few nodes (e.g. X, Y, R, G, B).
-                                Metric: Font points (int).
-
-GRAPH_ROW_GAP_RATIO           : Vertical gap between stacked neuron bars inside
-                                a column, expressed as a fraction of each
-                                neuron's row height (e.g. 0.20 = 20% gap).
-                                Metric: Ratio [0.0 - 1.0] (float).
-
-GRAPH_SHOW_HIDDEN_LAYERS      : Master visibility toggle for middle hidden and
-                                side-array columns. When set to True, all
-                                layers are drawn. When False, the view
-                                collapses down to only Input and Output.
-                                Metric: Toggle boolean (bool).
-
-GRAPH_SHOW_LABELS             : Master toggle for text labels beside the outer
-                                Input (left) and Output (right) columns (e.g.
-                                X, Y, SXF1, R, G, B). Turning this off gives
-                                neuron bars extra horizontal room.
-                                Metric: Toggle boolean (bool).
-
-GRAPH_SHOW_HEADERS            : Master toggle for titles centered above each
-                                layer column (e.g. INP, H-1, S-1, OUT). Turning
-                                this off frees vertical space for the bars.
-                                Metric: Toggle boolean (bool).
 
 
 [IMAGE APPROXIMATION SETTINGS]
 -------------------------------------------------------------------------------
 IMAGE_GRID_SIZE               : Resolution in pixels (Width and Height) that
-                                target images are scaled down to for training
-                                (e.g. 128 = 128x128 = 16,384 total pixels).
+                                target pictures are scaled to for training
+                                (e.g. 144 = 144x144 = 20,736 total pixels).
+                                Higher values add sharpness at higher CPU cost.
                                 Metric: Pixels (int).
 
-IMAGE_HIDDEN_LAYERS           : Default number of hidden sequential layers used
-                                across standard presets in the showcase.
-                                Metric: Layer count (int).
-
-IMAGE_HIDDEN_NEURONS          : Base neuron width for hidden layers. Also acts
-                                as the reference width for bottleneck presets
-                                (which scale the middle layer to 35% of this
-                                value) and lateral presets (which duplicate
-                                this width across trunk and side branches).
+IMAGE_HIDDEN_NEURONS          : Base neuron width for hidden layers across all
+                                studio presets. Also acts as the reference size
+                                for bottleneck presets (which compress the
+                                middle layer to 35% of this value) and lateral
+                                presets (which run a parallel branch alongside).
                                 Metric: Neuron count (int).
 
-IMAGE_BATCH_SIZE              : Number of randomly sampled pixels processed per
-                                gradient descent mini-batch update step.
+IMAGE_BATCH_SIZE              : Number of random pixels sampled together during
+                                each learning step. Larger batches smooth out
+                                updates; smaller batches introduce useful noise.
                                 Metric: Sample count (int).
 
-IMAGE_STEPS_PER_FRAME         : Number of mini-batch backpropagation updates
-                                executed per rendered display frame. Higher
-                                values accelerate visible training progress.
+IMAGE_STEPS_PER_FRAME         : Number of mini-batch learning updates executed
+                                per rendered display frame. Higher values speed
+                                up visible convergence per second of wall time.
                                 Metric: Step count (int).
 
-IMAGE_LEARNING_RATE           : Step size multiplier for the Adam optimizer
-                                when updating network weights and biases.
+IMAGE_LEARNING_RATE           : Step-size multiplier used by the Adam optimizer
+                                when adjusting weights and biases. Too high can
+                                cause oscillation; too low slows down learning.
                                 Metric: Learning rate (float).
 
 IMAGE_FOURIER_FREQS           : Number of sine and cosine wave frequency bands
-                                used to encode (x, y) coordinates for Fourier
-                                presets (e.g. 3 freqs = 14 input features).
+                                used to encode (x, y) pixel positions in Fourier
+                                mode (e.g. 4 bands = 18 input features). Higher
+                                counts help resolve fine details and sharp edges.
                                 Metric: Frequency count (int).
 
 IMAGE_CHART_MIN_PCT           : Starting lower-bound percentage floor for the
-                                trailing match curve (e.g. 70.0 = [70-100]%).
+                                accuracy history curve (e.g. 70.0 displays the
+                                [70-100]% range before zooming in or out).
                                 Metric: Percentage floor [0.0 - 99.5] (float).
 
-IMAGE_DIR                     : Relative directory path scanned for custom
-                                user images (.png, .jpg, .jpeg, .bmp). Falls
-                                back to a procedural pattern if empty.
+IMAGE_DIR                     : Relative folder path scanned for custom target
+                                images (.png, .jpg, .jpeg, .bmp). Falls back
+                                to a built-in geometric test pattern if empty.
                                 Metric: Folder path string (str).
+
+
+[NETWORK GRAPH LAYOUT & TOGGLES]
+-------------------------------------------------------------------------------
+GRAPH_SPACING                 : Outer pixel padding inside the graph frame and
+                                horizontal spacing between neighboring neuron
+                                columns and side text labels.
+                                Metric: Pixels (int).
+
+GRAPH_TEXT_SCALE              : Readability multiplier applied when sizing row
+                                labels and column headers to fit their space.
+                                Metric: Scale ratio (float).
+
+GRAPH_MAX_LABEL_FONT_SIZE     : Upper font size cap for side labels (X, Y, R,
+                                G, B). Stops text from growing oversized when
+                                input or output layers have only a few nodes.
+                                Metric: Font points (int).
+
+GRAPH_ROW_GAP_RATIO           : Vertical gap between stacked neuron bars inside
+                                a column, expressed as a fraction of each bar's
+                                row height (e.g. 0.20 = 20% vertical gap).
+                                Metric: Ratio [0.0 - 1.0] (float).
+
+GRAPH_SHOW_HIDDEN_LAYERS      : Master visibility switch for middle hidden and
+                                lateral side-array columns. When False, the
+                                graph collapses down to Input -> Output only.
+                                Metric: Toggle boolean (bool).
+
+GRAPH_SHOW_LABELS             : Master switch for text labels beside the outer
+                                Input (left) and Output (right) columns. Turning
+                                this off gives neuron bars extra horizontal room.
+                                Metric: Toggle boolean (bool).
+
+GRAPH_SHOW_HEADERS            : Master switch for titles centered above each
+                                layer column (INP, H-1, S-1, OUT). Turning this
+                                off frees extra vertical room for neuron bars.
+                                Metric: Toggle boolean (bool).
 
 
 [VISUAL THEME & PALETTE COLORS]
 -------------------------------------------------------------------------------
 COLOR_BG                      : Background fill color for the window canvas,
-                                image panels, charts, and graph box.
+                                launcher menu, media panels, charts, and graph.
                                 Metric: RGB color tuple (int, int, int).
 
-COLOR_BORDER                  : Outline border color drawn around panels,
-                                images, charts, and individual neuron bars.
+COLOR_BORDER                  : Outline border color drawn around menu cards,
+                                image panels, charts, and neuron bars.
                                 Metric: RGB color tuple (int, int, int).
 
-COLOR_HEADER                  : Text color for column titles (INP, H-1, S-1)
-                                and chart headers.
+COLOR_HEADER                  : Accent text color used for launcher titles,
+                                graph column headers, and card headings.
                                 Metric: RGB color tuple (int, int, int).
 
-COLOR_LABEL                   : Text color for row labels (X, Y, R, G, B) and
-                                image panel crosshair reticles.
+COLOR_LABEL                   : Highlight text color for graph row labels,
+                                launcher mode badges, zoom readouts, and image
+                                inspection crosshairs.
                                 Metric: RGB color tuple (int, int, int).
 
 COLOR_NODE_NEG                : Peak fill color for strongly negative neuron
-                                activations (-1.0 or below), such as negative
-                                outputs from Tanh or Linear layers.
+                                activations (-1.0 or below), common in Tanh,
+                                LeakyReLU, and Linear layers.
                                 Metric: RGB color tuple (int, int, int).
 
-COLOR_NODE_INACTIVE           : Neutral midpoint fill color for zero or
-                                inactive neuron activations (0.0). Both
-                                positive and negative values blend away from
-                                this dark base color.
+COLOR_NODE_INACTIVE           : Neutral midpoint fill color for zero/inactive
+                                neuron activations (0.0). Both positive and
+                                negative values blend away from this base color.
                                 Metric: RGB color tuple (int, int, int).
 
 COLOR_NODE_ACTIVE             : Peak fill color for strongly positive neuron
-                                activations (+1.0 or above), and color used for
-                                the live accuracy progress line.
+                                activations (+1.0 or above), also used to draw
+                                the live accuracy curve in the chart panel.
                                 Metric: RGB color tuple (int, int, int).
 
 
-[PER-INSTANCE OVERRIDES (GraphTheme)]
+[PER-INSTANCE OVERRIDES (GraphTheme & MenuTheme)]
 -------------------------------------------------------------------------------
-Note: Settings in [NETWORK GRAPH LAYOUT & TOGGLES] and [VISUAL THEME & PALETTE
-COLORS] act as defaults for GraphTheme in visualization/graph_layout.py. If
-you want to embed multiple graphs on screen with different colors, spacing,
-or hidden-layer toggles, pass a custom GraphTheme(...) to NetworkGraph(theme=...)
-without modifying config.py.
+- GraphTheme (visualization/graph_layout.py):
+  Settings in [NETWORK GRAPH LAYOUT & TOGGLES] and [VISUAL THEME & PALETTE
+  COLORS] act as defaults for GraphTheme. To embed multiple graphs with custom
+  colors, spacing, or visibility toggles without editing config.py, pass a
+  custom GraphTheme(...) into NetworkGraph(rect=..., theme=...).
+
+- MenuTheme (launcher/contracts.py):
+  Settings in [DISPLAY & WINDOW SETTINGS] and [VISUAL THEME & PALETTE COLORS]
+  act as defaults for MenuTheme. To customize window title, card dimensions, or
+  colors independently, pass a MenuTheme(...) into LauncherApp(items, theme=...).
 
 ===============================================================================
-[!] END OF MANUAL | MAINTAIN ALIGNMENT WITH config.py AND visualization/
+[!] END OF MANUAL | ALIGNED WITH config.py, launcher/, AND visualization/
 ===============================================================================

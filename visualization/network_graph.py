@@ -6,7 +6,6 @@ from typing import Any, List, Optional, Protocol, Sequence, Tuple
 
 import pygame
 
-import config
 from visualization.graph_layout import (
     GraphLayout,
     GraphLayoutEngine,
@@ -33,7 +32,7 @@ class NetworkGraph:
 
     def __init__(
         self,
-        rect: Tuple[int, int, int, int] = config.GRAPH_RECT,
+        rect: Tuple[int, int, int, int],
         theme: Optional[GraphTheme] = None,
         input_labels: Optional[Sequence[str]] = None,
         output_labels: Optional[Sequence[str]] = None,

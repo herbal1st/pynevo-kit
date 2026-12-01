@@ -19,17 +19,16 @@ from typing import (
 import numpy as np
 from numpy.typing import DTypeLike, NDArray
 
-from neural_network.math import (
-    ActivationLeakyReLU,
-    ActivationLinear,
-    ActivationReLU,
-    ActivationSigmoid,
-    ActivationTanh,
+from neural_network.activations import (
+    ACTIVATION_TYPES,
+    ActivationComponent,
+    create_activation,
+)
+from neural_network.blocks import LateralDenseBlock
+from neural_network.layers import (
     FloatArray,
-    LateralDenseBlock,
     LayerDropout,
     NeuralDenseLayer,
-    SoftmaxLayer,
 )
 
 T = TypeVar("T")
@@ -37,71 +36,8 @@ LayerComponent = Union[
     NeuralDenseLayer,
     LateralDenseBlock,
     LayerDropout,
-    ActivationLinear,
-    ActivationReLU,
-    ActivationLeakyReLU,
-    ActivationTanh,
-    ActivationSigmoid,
-    SoftmaxLayer,
+    ActivationComponent,
 ]
-_ACTIVATION_TYPES = (
-    ActivationLinear,
-    ActivationReLU,
-    ActivationLeakyReLU,
-    ActivationTanh,
-    ActivationSigmoid,
-    SoftmaxLayer,
-)
-
-
-def _create_activation(
-    name: str, kwargs: Optional[Dict[str, Any]] = None
-) -> LayerComponent:
-    """
-    Instantiates an activation layer by name across the 5-function palette.
-    """
-    key = name.lower()
-    if key == "linear":
-        return ActivationLinear()
-    if key == "relu":
-        return ActivationReLU()
-    if key in ("leaky_relu", "leakyrelu"):
-        return ActivationLeakyReLU(**(kwargs or {}))
-    if key == "tanh":
-        return ActivationTanh()
-    if key == "sigmoid":
-        return ActivationSigmoid()
-    if key == "softmax":
-        return SoftmaxLayer(**(kwargs or {}))
-    raise ValueError(f"Unknown activation: {name}")
-
-
-def _resolve_sequence(
-    value: Union[T, Sequence[T]], count: int, name: str
-) -> List[T]:
-    """
-    Expands a scalar or validates a sequence to match layer count.
-    """
-    if count == 0:
-        return []
-    if isinstance(value, (list, tuple)):
-        if len(value) != count:
-            raise ValueError(
-                f"{name} length ({len(value)}) must match "
-                f"hidden_layers ({count})."
-            )
-        return list(value)
-    return [value] * count
-
-
-def _normalize_npz_path(file_path: Union[str, Path]) -> Path:
-    """
-    Normalizes a file path to use the .npz extension.
-    """
-    path = Path(file_path)
-    if path.suffix != ".npz":
-        return path.with_suffix(".npz")
-    return path
 
 
 class NeuralNetwork:
@@ -212,7 +148,7 @@ class NeuralNetwork:
                 self.stack.append(dense)
                 self.trainable_layers.append(dense)
                 self.stack.append(
-                    _create_activation(act_name, activation_kwargs)
+                    create_activation(act_name, activation_kwargs)
                 )
 
             if drop > 0.0:
@@ -233,7 +169,7 @@ class NeuralNetwork:
         self.stack.append(out_dense)
         self.trainable_layers.append(out_dense)
 
-        self.output_activation: LayerComponent = _create_activation(
+        self.output_activation: ActivationComponent = create_activation(
             output_activation, activation_kwargs
         )
         self.stack.append(self.output_activation)
@@ -389,7 +325,7 @@ class NeuralNetwork:
                         .astype(np.float64)
                         .tolist()
                     )
-            elif isinstance(layer, _ACTIVATION_TYPES):
+            elif isinstance(layer, ACTIVATION_TYPES):
                 if layer.output is not None:
                     layers.append(
                         layer.output[sample_idx].astype(np.float64).tolist()
@@ -453,3 +389,31 @@ class NeuralNetwork:
             params.append((archive[w_key], archive[b_key]))
 
         self.set_parameters(params)
+
+
+def _resolve_sequence(
+    value: Union[T, Sequence[T]], count: int, name: str
+) -> List[T]:
+    """
+    Expands a scalar or validates a sequence to match layer count.
+    """
+    if count == 0:
+        return []
+    if isinstance(value, (list, tuple)):
+        if len(value) != count:
+            raise ValueError(
+                f"{name} length ({len(value)}) must match "
+                f"hidden_layers ({count})."
+            )
+        return list(value)
+    return [value] * count
+
+
+def _normalize_npz_path(file_path: Union[str, Path]) -> Path:
+    """
+    Normalizes a file path to use the .npz extension.
+    """
+    path = Path(file_path)
+    if path.suffix != ".npz":
+        return path.with_suffix(".npz")
+    return path

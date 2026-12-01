@@ -7,12 +7,8 @@ from typing import Any, Iterable, Optional
 import numpy as np
 from numpy.typing import NDArray
 
-from neural_network.math import (
-    FloatArray,
-    IntArray,
-    NeuralDenseLayer,
-    SoftmaxLayer,
-)
+from neural_network.activations import SoftmaxLayer
+from neural_network.layers import FloatArray, IntArray, NeuralDenseLayer
 
 
 class Loss:

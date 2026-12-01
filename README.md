@@ -13,46 +13,48 @@
 ===============================================================================
 
 [!] CROSS-REFERENCE NOTICE:
-    - For all global display settings, layout toggles, image demo knobs, and
+    - For all global display settings, layout toggles, studio knobs, and
       color palette keys in config.py, refer to MANUAL.txt.
 
 
 [1.0] SYSTEM OVERVIEW & ARCHITECTURE
 -------------------------------------------------------------------------------
 Core Philosophy: Minimal, Zero-Bloat, Decoupled Compute & Visualization.
-Architecture   : This project is a self-contained Multi-Layer Perceptron (MLP)
+Architecture   : PyNevo Kit is a self-contained Multi-Layer Perceptron (MLP)
                  neural network toolkit paired with a drop-in Pygame activation
-                 visualizer. The math engine runs purely on NumPy with zero
-                 heavyweight ML frameworks (no PyTorch or TensorFlow), while
-                 the visualization package is completely agnostic to the model
-                 it renders.
+                 visualizer and an interactive studio launcher. The math engine
+                 runs purely on NumPy with zero heavyweight ML frameworks (no
+                 PyTorch or TensorFlow), while both the visualization and menu
+                 packages stay cleanly decoupled from the models they host.
 
 Key Architectural Pillars:
-- Strict Math/UI Separation: The neural_network/ package has zero Pygame
-  imports and can be used headlessly anywhere. The visualization/ package
-  never imports neural_network/ directly; instead, it reads either raw lists
-  of numbers or any object implementing export_activations().
+- Strict Math / UI Separation: The neural_network/ engine has zero Pygame
+  imports and runs headlessly anywhere. The visualization/ package never
+  imports neural_network/; instead, it reads plain lists of numbers or any
+  object providing export_activations(). Likewise, launcher/ routes between
+  modes through a minimal Screen interface.
 - Dict-Driven Assembly & Pure-NumPy Persistence: Networks can be built from
-  plain Python dictionaries (from_config() / to_config()) without forcing a
-  YAML dependency, and saved or restored via self-contained .npz archives.
-- Interactive Topology Workbench: The showcase is not a static demo, but an
-  interactive visual laboratory. It pairs 10 structural hidden archetypes
-  with orthogonal coordinate embedding (Raw vs. Fourier) and live per-layer
-  activation toggling across a 5-function mathematical palette.
-- Dual-Scale Diagnostic Telemetry: Real-time tracking of both representation
-  bandwidth (Neuron Count) and computational workload (Trainable Parameters
-  and Weights), giving immediate insight into structural efficiency.
-- Signed / Diverging Color Mapping: Unlike simple [0, 1] heatmaps, node colors
-  smoothly blend across three stops: cool blue for negative values (-1.0),
-  dark neutral for inactive/zero (0.0), and warm orange for positive (+1.0).
-  This makes Tanh, ReLU, LeakyReLU, and Linear layers immediately readable.
+  plain Python dictionaries (from_config() / to_config()) without extra YAML
+  or TOML dependencies, and saved or restored via self-contained .npz files.
+- Interactive Topology Workbench: Rather than a static demo, the studio acts
+  as a live visual lab. It pairs 10 structural wiring archetypes with switchable
+  coordinate encodings (Raw vs. Fourier) and per-layer activation toggling
+  across a 5-function mathematical palette.
+- Dual-Scale Diagnostic Telemetry: Tracks both representation capacity (total
+  neuron count) and computational size (trainable weights and biases) live,
+  making structural tradeoffs immediately visible.
+- Signed / Diverging Color Mapping: Instead of clamping negative values to
+  black, node colors blend smoothly across three stops: cool blue for negative
+  activations (-1.0), dark neutral for zero/inactive (0.0), and warm orange
+  for positive (+1.0). This makes Tanh, ReLU, LeakyReLU, and Linear layers
+  easy to read at a glance.
 - Dynamic Geometry & Typography: Font sizes, column widths, and bar heights
-  adapt dynamically to layer counts and bottlenecks. Pre-rendered text
-  surfaces are memoized in RAM, and side labels are capped so low-channel
-  inputs and outputs remain well proportioned.
-- Oscilloscope Telemetry Chart: The accuracy monitor plots training match
-  progress using a trailing 1:1 pixel window anchored at 100%, scrolling
-  smoothly from right to left with zero aliasing or subsampling jitter.
+  scale automatically to layer counts and bottlenecks. Rendered text surfaces
+  are cached in RAM, and side labels are capped so low-channel inputs and
+  outputs stay well proportioned.
+- Oscilloscope Telemetry Chart: The match monitor plots training progress on a
+  scrolling 1:1 pixel-per-frame curve anchored at 100% with smooth logarithmic
+  zooming and zero aliasing jitter.
 
 
 [2.0] NEURAL NETWORK ENGINE (neural_network/)
@@ -60,195 +62,208 @@ Key Architectural Pillars:
 Container      : Managed in neural_network/network.py (NeuralNetwork).
                  Builds an ordered stack of dense layers, composite lateral
                  blocks, activation functions, and optional dropout layers.
-                 - Generalized Lateral Topology: Configure arbitrary lateral
-                   side-array streams on any hidden layer (or multiple layers
-                   simultaneously, such as front/back lateral sandwiches)
-                   via the lateral_spec dictionary.
+                 - Generalized Lateral Topology: Attach parallel side-stream
+                   branches to any hidden layer (or multiple layers at once,
+                   such as front/back lateral sandwiches) via lateral_spec.
                  - Dict Config Interface: NeuralNetwork.from_config(cfg) builds
-                   a network from a plain dictionary (easy to pair with JSON,
-                   TOML, or YAML in host applications), and to_config() exports
-                   its full specification.
+                   a network from a plain dictionary, and to_config() exports
+                   its complete specification.
                  - Self-Contained .npz Persistence: save(path) stores weights,
                    biases, and embedded JSON topology metadata using pure NumPy
-                   (allow_pickle=False). load(path) validates layer counts and
-                   shapes before restoring weights, and NeuralNetwork.from_file
-                   reconstructs architecture and parameters in one call.
-                 - Multi-Branch Activation Export: Calling forward() caches the
-                   batch. Calling export_activations(sample_idx=0) exports
-                   standard hidden layers alongside parallel lateral side-array
-                   states as plain Python float lists for the visualizer.
+                   (allow_pickle=False). load(path) checks layer counts and
+                   shapes before loading weights, and NeuralNetwork.from_file
+                   rebuilds architecture and parameters in a single call.
+                 - Multi-Branch Activation Export: forward() caches the latest
+                   batch, and export_activations(sample_idx=0) returns standard
+                   hidden layers alongside parallel side-array outputs as plain
+                   float lists for the visualizer.
 
-Layers & Math  : Managed in neural_network/math.py.
-                 - NeuralDenseLayer: Computes the linear step (X @ W + b)
-                   using float32 by default for speed and low memory usage.
-                   Supports "normal", "he", and "xavier"/"glorot" weight
-                   initialization, optional L1/L2 penalties, pre-allocated
-                   output buffers, and gradient accumulation.
-                 - LateralDenseBlock: Composite parallel layer that runs two
-                   dense streams side-by-side (a primary Trunk and a lateral
-                   Side-Array). Outputs are combined via element-wise addition
-                   (Z = H + S). Backpropagation duplicates the incoming error
-                   to both branches without attenuation and sums their input
-                   gradients, creating an unhindered gradient highway.
+Core Layers    : Managed in neural_network/layers.py.
+                 - NeuralDenseLayer: Computes the linear step (X @ W + b) using
+                   float32 by default for speed and low memory usage. Supports
+                   "normal", "he", and "xavier"/"glorot" weight initialization,
+                   optional L1/L2 penalties, pre-allocated output buffers, and
+                   gradient accumulation.
                  - LayerDropout: Inverted dropout regularization. Randomly
                    silences a fraction of neurons during training=True and
                    scales active ones so inference needs no extra adjustment.
-                 - Activations:
-                   * ActivationLinear    : Identity pass-through (unbounded).
-                   * ActivationReLU      : Clamps negatives to 0 (max(0, x)).
-                   * ActivationLeakyReLU : Gentle negative slope (0.01x) to
-                                           prevent dead/inactive neurons.
-                   * ActivationTanh      : Smoothly squashes to [-1, 1].
-                   * ActivationSigmoid   : Squashes values to (0, 1) with
-                                           dtype-aware overflow clamping.
-                   * SoftmaxLayer        : Converts raw scores into probability
-                                           distributions summing to 1.0.
 
-Plain English  : Think of NeuralDenseLayer as the weighted wiring between
-                 neuron banks, and the activation layer right after it as the
-                 gatekeeper deciding how strongly each neuron fires.
-                 LateralDenseBlock adds a parallel "helper array" beside a
-                 layer: one side can focus on broad tonal washes while the
-                 other specializes in razor-sharp threshold spikes. Both
-                 answers are added together before passing to the next stage.
+Composite      : Managed in neural_network/blocks.py.
+Blocks           - LateralDenseBlock: Composite parallel layer running two
+                   dense streams side by side (a primary Trunk and a lateral
+                   Side-Array) and combining them via addition (Z = H + S).
+                   During learning, error signals flow unattenuated into both
+                   branches simultaneously, creating a clean gradient highway.
+
+Activations    : Managed in neural_network/activations.py.
+                 Includes a unified create_activation() factory shared across
+                 standard layers and lateral blocks:
+                 * ActivationLinear    : Identity pass-through (unbounded).
+                 * ActivationReLU      : Clamps negatives to 0 (max(0, x)).
+                 * ActivationLeakyReLU : Gentle negative slope (0.01x) so
+                                         neurons never permanently "die".
+                 * ActivationTanh      : Smooth S-curve squashing into [-1, 1].
+                 * ActivationSigmoid   : Smooth squashing into (0, 1) with
+                                         dtype-aware overflow clamping.
+                 * SoftmaxLayer        : Converts raw scores into probabilities
+                                         summing to 1.0 (with temperature).
+
+Plain English  : Think of NeuralDenseLayer as the adjustable wiring between
+                 neuron banks, and the activation right after it as the filter
+                 deciding how strongly each neuron fires. LateralDenseBlock
+                 places a parallel "helper stream" beside a layer: one branch
+                 can paint broad, smooth color washes while the other catches
+                 crisp edges and thresholds, then both answers are summed.
 
 
 [3.0] LOSS FUNCTIONS & OPTIMIZERS (BACKPROPAGATION)
 -------------------------------------------------------------------------------
 Loss Functions : Managed in neural_network/losses.py.
-                 Measures how far the network's predictions are from targets
-                 and computes the starting gradient for backward():
+                 Measures how far predictions are from the target and computes
+                 the starting error gradient for backward():
                  - LossMeanSquaredError (MSE): Penalizes squared errors; ideal
-                   for continuous regression targets like RGB pixels.
+                   for continuous targets like RGB pixel colors.
                  - LossMeanAbsoluteError (MAE): Penalizes linear errors; less
-                   sensitive to extreme outlier pixels.
+                   sensitive to sharp outlier spikes.
                  - LossBinaryCrossentropy: For independent 0/1 outputs.
                  - LossCategoricalCrossentropy: For multi-class classification
-                   (supports both 1D class indices and 2D one-hot targets).
+                   (supports both 1D class IDs and 2D one-hot vectors).
                  - SoftmaxCategoricalCrossentropy: Fuses Softmax and Cross-
-                   Entropy into a single fast backward step ((probs - 1_hot)/N)
-                   for cleaner math and better speed.
+                   Entropy into one fast backward step ((probs - 1_hot) / N).
 
 Optimizers     : Managed in neural_network/optimizers.py.
-                 Applies computed gradients to update layer weights and biases.
-                 All optimizers inherit BaseOptimizer, which supports automatic
-                 inverse-time learning-rate decay:
-                 - OptimizerSGD     : Standard gradient descent with optional
-                                      momentum to smooth out noisy steps.
-                 - OptimizerAdagrad : Adapts step sizes per parameter based on
-                                      accumulated squared gradients.
+                 Adjusts layer weights and biases using computed gradients. All
+                 inherit BaseOptimizer with optional inverse-time learning-rate
+                 decay:
+                 - OptimizerSGD     : Gradient descent with optional momentum
+                                      to smooth out noisy updates.
+                 - OptimizerAdagrad : Shrinks step sizes per weight based on
+                                      past gradient magnitudes.
                  - OptimizerRMSprop : Uses a moving average of squared
-                                      gradients so learning stays steady.
-                 - OptimizerAdam    : Combines momentum and RMSprop with bias
-                                      correction; strong general-purpose
-                                      default for coordinate fitting.
+                                      gradients for steady convergence.
+                 - OptimizerAdam    : Combines momentum and adaptive scaling
+                                      with bias correction; the default choice
+                                      for coordinate fitting.
 
 
 [4.0] ACTIVATION VISUALIZER (visualization/)
 -------------------------------------------------------------------------------
 Facade         : Managed in visualization/network_graph.py (NetworkGraph).
-                 The main entry point for drawing on any Pygame surface:
-                 - draw_network(surface, network, sample_idx=0): Works with
-                   any object matching the SupportsActivations protocol (i.e.,
-                   has export_activations()).
+                 Draws live activation columns inside an explicit bounding rect:
+                 - draw_network(surface, network, sample_idx=0): Works with any
+                   object matching SupportsActivations (export_activations()).
                  - draw_activations(surface, activations): Accepts raw nested
-                   sequences ([inputs, ..., outputs]) directly, making the
-                   graph usable even without NeuralNetwork.
-                 - Dynamic Header Routing: Matches headers (e.g. INP, H-1,
-                   S-1, H-2, H-3, S-3, OUT) to the exact topology visualized.
+                   sequences ([inputs, ..., outputs]) directly, usable even
+                   without NeuralNetwork.
+                 - Dynamic Header Routing: Matches headers (INP, H-1, S-1,
+                   H-2, ..., OUT) to the active topology.
 
 Layout Engine  : Managed in visualization/graph_layout.py (GraphLayoutEngine).
                  - GraphTheme: Immutable dataclass holding spacing, text scale,
                    max_label_font_size, row gap ratio, visibility toggles, and
-                   RGB colors.
+                   RGB colors (defaulting from config.py).
                  - Adaptive Node Geometry: Columns with fewer neurons (such as
-                   a compressed 22-neuron bottleneck) automatically receive
-                   taller, evenly spaced rectangular bars, visually depicting
-                   the hourglass shape of the network in real time.
+                   a 22-neuron bottleneck) automatically render as taller blocks,
+                   making hourglass and lateral shapes visually unmistakable.
                  - Collapsible Hidden Layers: Setting show_hidden_layers=False
-                   removes hidden and side columns from layout math and drawing,
-                   collapsing the view cleanly to INP -> OUT.
+                   collapses the graph cleanly down to Input -> Output.
 
 Column Renderer: Managed in visualization/graph_renderer.py
                  (GraphColumnRenderer & resolve_node_color).
-                 - 3-Stop Diverging Heatmap: Negative values interpolate from
-                   COLOR_NODE_INACTIVE toward COLOR_NODE_NEG (cool blue);
-                   positive values interpolate toward COLOR_NODE_ACTIVE (warm
-                   orange). Zero sits at neutral dark grey.
-                 - Proportional Row Gaps: Vertical spacing between stacked
-                   neuron bars scales with row height via row_gap_ratio.
+                 - 3-Stop Diverging Heatmap: Negative values blend from neutral
+                   toward COLOR_NODE_NEG (blue); positive values blend toward
+                   COLOR_NODE_ACTIVE (orange).
+                 - Proportional Row Gaps: Vertical gaps between neuron bars
+                   scale cleanly with row height via row_gap_ratio.
 
 
-[5.0] IMAGE APPROXIMATION SHOWCASE (image_approx/ & main.py)
+[5.0] LAUNCHER MENU & STUDIO WORKBENCH (launcher/, studio/ & main.py)
 -------------------------------------------------------------------------------
-Concept        : Coordinate-Based Neural Image Approximation trains an MLP to
-                 memorize a 2D picture purely inside its weights by mapping
-                 normalized pixel coordinates (x, y) -> (R, G, B) via live
-                 mini-batch backpropagation (LossMeanSquaredError + Adam).
+Launcher Menu  : Managed in launcher/ (contracts.py, menu_screen.py,
+                 app_runner.py) and bootstrapped from main.py.
+                 - Screen Protocol & MenuItem: Each mode registers a title,
+                   subtitle, badge, and lazy factory so heavy assets load only
+                   when launched.
+                 - Navigation: Use [Up]/[Down] + [Enter] (or hover + click a
+                   card) to open a workbench. Pressing [Esc] inside a mode pops
+                   back to the main menu and frees its state; pressing [Esc] on
+                   the menu exits cleanly.
+
+Workbench Idea : Coordinate-Based Neural Image Approximation trains an MLP to
+                 store a picture purely inside its weights by learning a math
+                 mapping from pixel position (x, y) -> (R, G, B) via live
+                 mini-batch backpropagation (MSE loss + Adam optimizer).
 
 The 10 Hidden Archetypes ([1-9] and [0]):
-Managed in image_approx/core.py. Organized into 5 balanced structural pairs:
+Managed in studio/archetypes.py. Organized into 5 balanced pairs (parameter
+counts shown for default Fourier-4 mode with 18 input features):
 
 - Pair A: Sequential Baselines
-  * [1] Uniform Stack (3-L)      : 64 -> 64 -> 64  (192 Neurons | 9.5k Weights)
-  * [2] Hourglass Bottleneck     : 64 -> 22 -> 64  (150 Neurons | 4.1k Weights)
+  * [1] Uniform Stack        : 64 -> 64 -> 64          (192 N | 9.7k Weights)
+  * [2] Hourglass Bottleneck : 64 -> 22 -> 64          (150 N | 4.3k Weights)
 
-- Pair B: 2-Layer Dual-Streams (Budget 192 Neurons)
-  * [3] Front Dual-Stream (2-L)  : [64+64] -> 64   (192 Neurons | 6.3k Weights)
-  * [4] Back Dual-Stream (2-L)   : 64 -> [64+64]   (192 Neurons | 6.3k Weights)
+- Pair B: 2-Layer Dual-Streams
+  * [3] Front Dual-Stream    : [64+64] -> 64           (192 N | 6.8k Weights)
+  * [4] Back Dual-Stream     : 64 -> [64+64]           (192 N | 9.7k Weights)
 
-- Pair C: 3-Layer Uniform Laterals (256 Neurons)
-  * [5] Front Lateral (3-L)      : [64+64] -> 64 -> 64  (256 N | 10.4k Weights)
-  * [6] Back Lateral (3-L)       : 64 -> 64 -> [64+64]  (256 N | 10.4k Weights)
+- Pair C: 3-Layer Uniform Laterals
+  * [5] Front Lateral        : [64+64] -> 64 -> 64     (256 N | 10.9k Weights)
+  * [6] Back Lateral         : 64 -> 64 -> [64+64]     (256 N | 13.9k Weights)
 
-- Pair D: 3-Layer Bottleneck Laterals (214 Neurons)
-  * [7] Front Lat-Bottleneck     : [64+64] -> 22 -> 64  (214 N | 5.0k Weights)
-  * [8] Back Lat-Bottleneck      : 64 -> 22 -> [64+64]  (214 N | 5.0k Weights)
+- Pair D: 3-Layer Bottleneck Laterals
+  * [7] Front Lat-Bottleneck : [64+64] -> 22 -> 64     (214 N | 5.5k Weights)
+  * [8] Back Lat-Bottleneck  : 64 -> 22 -> [64+64]     (214 N | 5.8k Weights)
 
 - Pair E: Dual-Lateral Sandwiches
-  * [9] Dual-Lat Sandwich        : [64+64] -> 64 -> [64+64]  (320 N | 11.4k W)
-  * [0] Dual-Lat Bottleneck      : [64+64] -> 22 -> [64+64]  (278 N | 6.0k W)
+  * [9] Dual-Lat Sandwich    : [64+64] -> 64 -> [64+64] (320 N | 15.1k Weights)
+  * [0] Dual-Lat Bottleneck  : [64+64] -> 22 -> [64+64] (278 N | 7.0k Weights)
 
-Orthogonal Coordinate Encoding:
-- Press [Tab] at any time to toggle between:
-  * [FOURIER] : Expands (x, y) into multi-frequency sine and cosine harmonics
-                (14 inputs). Bypasses spectral bias to resolve sharp edges.
-  * [RAW]     : Passes raw 2D normalized coordinates (2 inputs). Highlights
-                low-frequency continuous manifold fitting.
+Coordinate Encoding (studio/encoding.py):
+- Raw coordinates alone struggle to draw crisp boundaries ("spectral bias"),
+  so press [Tab] at any time to compare both modes:
+  * [FOURIER] : Expands (x, y) into multi-frequency sine and cosine waves
+                (18 inputs at default 4 bands) so networks resolve sharp edges.
+  * [RAW]     : Passes plain normalized (x, y) positions (2 inputs), exposing
+                how standard MLPs fit smooth low-frequency shapes first.
 
 The 5-Function Activation Palette:
-- Every individual layer and lateral side-array can be customized live across:
-  * TANH  : Smooth continuous squashing [-1, 1] (Xavier weight init).
-  * RELU  : Piecewise linear thresholding [0, inf) with sparsity (He init).
-  * LEAK  : Leaky ReLU with 0.01x negative slope to eliminate dead neurons.
-  * SIGM  : Logistic squashing (0, 1) with overflow protection.
-  * LIN   : Identity pass-through (acts as PCA/low-rank or affine skip).
+- Every layer and lateral side-array can be switched live across:
+  * TANH : Smooth S-curve in [-1, 1] (paired with Xavier weight init).
+  * RELU : Zeroes negatives [0, inf) for sparse edge cuts (He weight init).
+  * LEAK : Leaky ReLU with 0.01x negative slope to prevent dead neurons.
+  * SIG  : Logistic curve in (0, 1) with overflow clamping.
+  * LIN  : Identity pass-through (pure linear / affine combination).
 
-3-Panel UI Layout (main.py):
-- Left Top Card  : Topology title, [FOURIER]/[RAW] badge, interactive layer
-                   badges ([H-1:TANH 64N]) with electric blue focus box,
-                   and macro telemetry (TOTAL: N NEURONS | W WEIGHTS).
-- Left Panel     : Target picture with hover inspection crosshairs.
-- Center Panel   : Live NetworkGraph inspecting pixel (0, 0) or hovered pixel.
-- Right Top Card : Unified telemetry monitor displaying smoothed MATCH %,
-                   STEP count, and ZOOM depth, plus trailing 1:1 pixel curve.
-- Right Panel    : Live generated neural approximation.
-- Footer Area    : Centered golden-yellow active image filename above fully
-                   spelled-out keyboard and mouse shortcuts.
+3-Panel UI Layout (studio/workbench_ui.py & studio/screen.py):
+- Left Top Card  : Active preset title, [FOURIER]/[RAW] tag, clickable layer
+                   badges ([H-1:TANH 64N]) with blue focus ring, and macro
+                   telemetry (TOTAL: N NEURONS | W WEIGHTS).
+- Left Panel     : Target image with live mouse inspection crosshairs.
+- Center Panel   : Live NetworkGraph animating pixel (0, 0) or hovered pixel.
+- Right Top Card : Telemetry monitor showing smoothed MATCH %, STEP count, and
+                   ZOOM depth, plus a trailing 1:1 pixel accuracy curve.
+- Right Panel    : Live generated neural approximation (cached when paused).
+- Footer Area    : Centered gold active image filename above shortcut hints.
 
-Controls:
-- [1-0]             : Select Base Architecture Archetype (1 through 9, and 0).
-- [Tab]             : Toggle Coordinate Encoding Mode ([FOURIER] <-> [RAW]).
-- [Left] / [Right]  : Navigate layer selection frame across the network.
+Launcher Controls:
+- [Up] / [Down]     : Move focus across menu entries.
+- [Enter] / [Click] : Launch selected workbench mode.
+- [Esc]             : Quit application from the menu.
+
+Studio Controls:
+- [1-0]             : Select Hidden Archetype (1 through 9, and 0).
+- [Tab]             : Toggle Coordinate Encoding ([FOURIER] <-> [RAW]).
+- [Left] / [Right]  : Move selection frame across layer badges.
 - [Up] / [Down]     : Cycle active layer's activation across the palette.
 - [I] / [Shift + I] : Cycle target images forward / backward.
 - [Z] / [Shift + Z] : Zoom accuracy curve viewport in / out.
 - [Mouse Scroll]    : Continuous logarithmic zoom on accuracy curve.
-- [Mouse Click]     : Click any badge to focus and step activation (Left: +1,
-                      Right: -1). Click target image to cycle images.
-- [R]               : Reset training from scratch with fresh random weights.
+- [Mouse Click]     : Click any layer badge to focus and step its activation
+                      (Left: +1, Right: -1). Click either image panel (Left or
+                      Right) to cycle target images.
+- [R]               : Reset network weights and restart training.
 - [Space]           : Pause / resume training.
-- [Esc]             : Quit showcase.
+- [Esc]             : Return to the PyNevo Kit launcher menu.
 
 
 [6.0] COMPLETE PROJECT STRUCTURE
@@ -256,22 +271,34 @@ Controls:
 
 ProjectRoot/
 │
-├── config.py                       # Global display, demo knobs & RGB palette
-├── main.py                         # 3-panel interactive workbench & UI
+├── config.py                       # Global window, studio & RGB theme config
+├── main.py                         # Minimal entry point starting LauncherApp
 ├── requirements.txt                # Minimal dependencies (numpy, pygame-ce)
 ├── README.md                       # System architecture & workbench guide
-├── MANUAL.txt                      # Detailed config.py & GraphTheme guide
+├── MANUAL.txt                      # Detailed config.py & theme field guide
 │
 ├── images/                         # Optional user pictures (.png/.jpg/.bmp)
 │
+├── launcher/                       # Reusable Pygame Menu & Screen Framework
+│   ├── contracts.py                # Screen protocol, MenuItem & MenuTheme
+│   ├── menu_screen.py              # Centered card launcher UI & input logic
+│   └── app_runner.py               # Shared window loop & back/quit routing
+│
 ├── neural_network/                 # Pure-NumPy MLP & Backpropagation Engine
-│   ├── math.py                     # Dense, Lateral Block, Dropout & Acts
+│   ├── layers.py                   # NeuralDenseLayer, LayerDropout & inits
+│   ├── activations.py              # 6 activation classes & create_activation
+│   ├── blocks.py                   # Composite LateralDenseBlock dual-stream
 │   ├── network.py                  # Multi-lateral MLP, dict specs & .npz I/O
 │   ├── losses.py                   # MSE, MAE, BCE, CCE & fused Softmax-CCE
 │   └── optimizers.py               # SGD, Adagrad, RMSprop & Adam optimizers
 │
-├── image_approx/                   # Coordinate Image Approximation Engine
-│   └── core.py                     # 10 Archetypes, Fourier & Adam session
+├── studio/                         # Coordinate Media Workbench & Session Core
+│   ├── archetypes.py               # 10 topology presets & config builders
+│   ├── encoding.py                 # Raw (x, y) & Fourier harmonic encoder
+│   ├── media_loader.py             # Image loading & procedural fallback
+│   ├── workbench_ui.py             # Reusable 3-panel layout, chart & cards
+│   ├── core.py                     # ImageApproxSession training & caching
+│   └── screen.py                   # ImageApproxScreen controller (Screen API)
 │
 └── visualization/                  # Agnostic Pygame Activation Visualizer
     ├── graph_layout.py             # GraphTheme, font cache & layout geometry
