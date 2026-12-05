@@ -2,6 +2,7 @@
 Pygame window lifecycle manager and menu-to-screen router.
 """
 
+from pathlib import Path
 from typing import Optional, Sequence
 
 import pygame
@@ -31,6 +32,7 @@ class LauncherApp:
         Initializes Pygame and executes the main screen-routing loop.
         """
         pygame.init()
+        self._apply_window_icon()
         screen = pygame.display.set_mode(self.theme.screen_size)
         pygame.display.set_caption(self.theme.app_title)
         clock = pygame.time.Clock()
@@ -75,3 +77,20 @@ class LauncherApp:
             dt = clock.tick(self.theme.fps) / 1000.0
 
         pygame.quit()
+
+    def _apply_window_icon(self) -> None:
+        """
+        Loads and applies the configured window icon if the file exists.
+        """
+        if not self.theme.icon_path:
+            return
+
+        path = Path(self.theme.icon_path)
+        if not path.is_file():
+            return
+
+        try:
+            icon_surf = pygame.image.load(str(path))
+            pygame.display.set_icon(icon_surf)
+        except pygame.error:
+            return

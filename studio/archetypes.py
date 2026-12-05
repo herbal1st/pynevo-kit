@@ -11,6 +11,7 @@ ACTIVATION_PALETTE: Tuple[str, ...] = (
     "leaky_relu",
     "sigmoid",
     "linear",
+    "sine",
 )
 
 _INIT_MAP: Dict[str, str] = {
@@ -19,6 +20,7 @@ _INIT_MAP: Dict[str, str] = {
     "leaky_relu": "he",
     "sigmoid": "xavier",
     "linear": "xavier",
+    "sine": "siren",
 }
 
 

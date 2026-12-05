@@ -53,6 +53,7 @@ class MenuTheme:
 
     app_title: str = "PyNevo Kit"
     app_subtitle: str = "Select a workbench mode to launch"
+    icon_path: Optional[str] = "icon.png"
     screen_size: Tuple[int, int] = (
         config.SCREEN_WIDTH,
         config.SCREEN_HEIGHT,

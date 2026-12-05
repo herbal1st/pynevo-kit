@@ -337,6 +337,63 @@ class SoftmaxLayer:
         return np.argmax(outputs, axis=1)
 
 
+class ActivationSine:
+    """
+    Periodic sinusoidal activation function (SIREN).
+    """
+
+    def __init__(self, omega: float = 1.0) -> None:
+        """
+        Initializes SIREN activation with frequency multiplier omega.
+        """
+        if omega <= 0.0:
+            raise ValueError("omega must be positive.")
+        self.omega: float = float(omega)
+        self.inputs: Optional[FloatArray] = None
+        self.output: Optional[FloatArray] = None
+        self.dinputs: Optional[FloatArray] = None
+
+    def forward(
+        self,
+        input_data: FloatArray,
+        out_buffer: Optional[FloatArray] = None,
+        training: bool = False,
+    ) -> FloatArray:
+        """
+        Applies sin(omega * x) element-wise.
+        """
+        if training:
+            self.inputs = input_data
+
+        scaled = input_data * input_data.dtype.type(self.omega)
+        if out_buffer is not None:
+            np.sin(scaled, out=out_buffer)
+            self.output = out_buffer
+            return self.output
+
+        self.output = np.sin(scaled)
+        return self.output
+
+    def backward(self, dvalues: FloatArray) -> FloatArray:
+        """
+        Computes dvalues * omega * cos(omega * x).
+        """
+        if self.inputs is None:
+            raise RuntimeError(
+                "Call forward(..., training=True) before backward()."
+            )
+
+        w = dvalues.dtype.type(self.omega)
+        self.dinputs = dvalues * w * np.cos(self.inputs * w)
+        return self.dinputs
+
+    def predictions(self, outputs: FloatArray) -> FloatArray:
+        """
+        Returns activated outputs directly.
+        """
+        return outputs
+
+
 ActivationComponent = Union[
     ActivationLinear,
     ActivationReLU,
@@ -344,6 +401,7 @@ ActivationComponent = Union[
     ActivationTanh,
     ActivationSigmoid,
     SoftmaxLayer,
+    ActivationSine,
 ]
 
 ACTIVATION_TYPES: Tuple[type, ...] = (
@@ -353,6 +411,7 @@ ACTIVATION_TYPES: Tuple[type, ...] = (
     ActivationTanh,
     ActivationSigmoid,
     SoftmaxLayer,
+    ActivationSine,
 )
 
 
@@ -375,4 +434,6 @@ def create_activation(
         return ActivationSigmoid()
     if key == "softmax":
         return SoftmaxLayer(**(kwargs or {}))
+    if key in ("sine", "sin"):
+        return ActivationSine(**(kwargs or {}))
     raise ValueError(f"Unknown activation: {name}")

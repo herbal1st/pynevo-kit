@@ -256,6 +256,13 @@ def _init_weights(
         raise ValueError("input_count and neuron_count must be positive.")
 
     mode = weight_init.lower()
+    if mode == "siren":
+        bound = float(np.sqrt(6.0 / input_count))
+        weights = np.random.uniform(
+            -bound, bound, size=(input_count, neuron_count)
+        )
+        return weights.astype(dtype, copy=False)
+
     if mode == "normal":
         scale = weight_scale
     elif mode == "he":

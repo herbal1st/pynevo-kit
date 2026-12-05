@@ -21,7 +21,10 @@ from studio.archetypes import (
     build_network_config,
     init_slot_activations,
 )
-from studio.encoding import build_coordinate_features
+from studio.encoding import (
+    build_coordinate_features,
+    build_zoomed_spatial_features,
+)
 from studio.media_loader import load_image_targets
 
 
@@ -37,9 +40,10 @@ class ImageApproxSession:
         self.max_grid_size: int = max(8, int(config.IMAGE_GRID_SIZE))
         self.hidden_neurons: int = max(1, int(config.IMAGE_HIDDEN_NEURONS))
         self.batch_size: int = max(1, int(config.IMAGE_BATCH_SIZE))
-        self.steps_per_frame: int = max(1, int(config.IMAGE_STEPS_PER_FRAME))
-        self.learning_rate: float = float(config.IMAGE_LEARNING_RATE)
-        self.fourier_freqs: int = max(1, int(config.IMAGE_FOURIER_FREQS))
+        self.steps_per_frame: int = max(1, int(config.STUDIO_STEPS_PER_FRAME))
+        self.learning_rate: float = float(config.STUDIO_LEARNING_RATE)
+        self.lr_decay: float = float(config.STUDIO_LR_DECAY)
+        self.fourier_freqs: int = max(1, int(config.STUDIO_FOURIER_FREQS))
 
         self.archetypes: Tuple[TopologyArchetype, ...] = build_archetypes(
             self.hidden_neurons
@@ -69,7 +73,7 @@ class ImageApproxSession:
 
         self.loss_fn: LossMeanSquaredError = LossMeanSquaredError()
         self.optimizer: OptimizerAdam = OptimizerAdam(
-            learning_rate=self.learning_rate
+            learning_rate=self.learning_rate, decay=self.lr_decay
         )
         self.network: NeuralNetwork = self._build_initial_network()
 
@@ -217,7 +221,9 @@ class ImageApproxSession:
             self.grid_w, self.grid_h, self.use_fourier, self.fourier_freqs
         )
         self.network = self._build_initial_network()
-        self.optimizer = OptimizerAdam(learning_rate=self.learning_rate)
+        self.optimizer = OptimizerAdam(
+            learning_rate=self.learning_rate, decay=self.lr_decay
+        )
         self.step_count = 0
         self.last_loss = 0.0
         self.smoothed_match = 0.0
@@ -273,6 +279,28 @@ class ImageApproxSession:
         self._cached_pred_grid = rgb.reshape(self.grid_w, self.grid_h, 3)
         return self._cached_pred_grid
 
+    def render_zoomed_prediction(
+        self,
+        bounds: Tuple[float, float, float, float],
+        out_w: int,
+        out_h: int,
+    ) -> NDArray[np.uint8]:
+        """
+        Evaluates neural network continuously inside zoomed crop bounds.
+        """
+        zoom_feats = build_zoomed_spatial_features(
+            self.grid_w,
+            self.grid_h,
+            out_w,
+            out_h,
+            bounds,
+            self.use_fourier,
+            self.fourier_freqs,
+        )
+        preds = self.network.forward(zoom_feats, training=False)
+        rgb = np.clip(preds * 255.0, 0.0, 255.0).astype(np.uint8)
+        return rgb.reshape(out_w, out_h, 3)
+
     def inspect_pixel(self, px: int, py: int) -> List[List[float]]:
         """
         Runs a single-pixel forward pass and exports activation columns.
@@ -283,6 +311,14 @@ class ImageApproxSession:
 
         self.network.forward(self.features[flat_idx], training=False)
         return self.network.export_activations(sample_idx=0)
+
+    def inspect_uv(self, u: float, v: float) -> List[List[float]]:
+        """
+        Runs a single-pixel forward pass for normalized UV coordinates.
+        """
+        px = int(max(0.0, min(0.999999, u)) * self.grid_w)
+        py = int(max(0.0, min(0.999999, v)) * self.grid_h)
+        return self.inspect_pixel(px, py)
 
     def _build_initial_network(self) -> NeuralNetwork:
         """

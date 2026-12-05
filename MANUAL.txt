@@ -29,51 +29,93 @@ FPS                           : Target frame rate cap controlling display
                                 Metric: Hertz / Frames per second (int).
 
 
+[STUDIO SHARED SETTINGS]
+-------------------------------------------------------------------------------
+STUDIO_STEPS_PER_FRAME        : Number of mini-batch learning updates executed
+                                per rendered display frame across both Image
+                                and GIF modes. Higher values speed up visible
+                                convergence per second of wall time.
+                                Metric: Step count (int).
+
+STUDIO_LEARNING_RATE          : Starting step-size multiplier used by the Adam
+                                optimizer when adjusting weights and biases.
+                                Too high causes jitter; too low slows learning.
+                                Metric: Learning rate (float).
+
+STUDIO_LR_DECAY               : Gentle inverse-time slowdown factor applied to
+                                the learning rate as steps accumulate (lr /
+                                (1 + decay * step)). Helps models—especially
+                                SIREN—settle cleanly without late-stage noise.
+                                Metric: Decay rate (float).
+
+STUDIO_FOURIER_FREQS          : Number of sine and cosine wave frequency bands
+                                used to encode (x, y) pixel positions in Fourier
+                                mode (e.g. 4 bands = 18 spatial features).
+                                Higher counts help resolve fine sharp edges.
+                                Metric: Frequency count (int).
+
+STUDIO_CHART_MIN_PCT          : Starting lower-bound percentage floor for the
+                                accuracy history curve (e.g. 70.0 displays the
+                                [70-100]% range before zooming in or out).
+                                Metric: Percentage floor [0.0 - 99.5] (float).
+
+
 [IMAGE APPROXIMATION SETTINGS]
 -------------------------------------------------------------------------------
 IMAGE_GRID_SIZE               : Maximum pixel edge length (longest side) that
                                 target pictures are scaled to while preserving
                                 their natural aspect ratio (e.g. 144 scales a
                                 square image to 144x144 or 16:9 to 144x81).
-                                Higher values add sharpness at higher CPU cost.
                                 Metric: Pixels (int).
 
 IMAGE_HIDDEN_NEURONS          : Base neuron width for hidden layers across all
-                                studio presets. Also acts as the reference size
-                                for bottleneck presets (which compress the
-                                middle layer to 35% of this value) and lateral
-                                presets (which run a parallel branch alongside).
+                                Image mode presets (bottleneck presets compress
+                                the middle layer to 35% of this value; lateral
+                                presets run a parallel branch of this width).
                                 Metric: Neuron count (int).
 
-IMAGE_BATCH_SIZE              : Number of random pixels sampled together during
-                                each learning step. Larger batches smooth out
-                                updates; smaller batches introduce useful noise.
+IMAGE_BATCH_SIZE              : Number of random image pixels sampled together
+                                during each learning step. Larger batches
+                                smooth updates; smaller ones add useful noise.
                                 Metric: Sample count (int).
-
-IMAGE_STEPS_PER_FRAME         : Number of mini-batch learning updates executed
-                                per rendered display frame. Higher values speed
-                                up visible convergence per second of wall time.
-                                Metric: Step count (int).
-
-IMAGE_LEARNING_RATE           : Step-size multiplier used by the Adam optimizer
-                                when adjusting weights and biases. Too high can
-                                cause oscillation; too low slows down learning.
-                                Metric: Learning rate (float).
-
-IMAGE_FOURIER_FREQS           : Number of sine and cosine wave frequency bands
-                                used to encode (x, y) pixel positions in Fourier
-                                mode (e.g. 4 bands = 18 input features). Higher
-                                counts help resolve fine details and sharp edges.
-                                Metric: Frequency count (int).
-
-IMAGE_CHART_MIN_PCT           : Starting lower-bound percentage floor for the
-                                accuracy history curve (e.g. 70.0 displays the
-                                [70-100]% range before zooming in or out).
-                                Metric: Percentage floor [0.0 - 99.5] (float).
 
 IMAGE_DIR                     : Relative folder path scanned for custom target
                                 images (.png, .jpg, .jpeg, .bmp). Falls back
                                 to a built-in geometric test pattern if empty.
+                                Metric: Folder path string (str).
+
+
+[GIF APPROXIMATION SETTINGS]
+-------------------------------------------------------------------------------
+GIF_GRID_SIZE                 : Maximum pixel edge length (longest side) that
+                                animated GIF frames are scaled to while keeping
+                                their natural aspect ratio (e.g. 128 pixels).
+                                Metric: Pixels (int).
+
+GIF_HIDDEN_NEURONS            : Base neuron width for hidden layers across all
+                                GIF mode presets. Slightly wider than Image
+                                mode (e.g. 96) to store motion across frames.
+                                Metric: Neuron count (int).
+
+GIF_BATCH_SIZE                : Number of random (x, y, t) points sampled across
+                                all GIF frames per learning step. Larger batches
+                                stabilize learning across multi-frame loops.
+                                Metric: Sample count (int).
+
+GIF_MAX_FRAMES                : Maximum number of frames kept per GIF. Longer
+                                animations are evenly subsampled down to this
+                                cap while preserving their original loop speed.
+                                Metric: Frame count (int).
+
+GIF_TIME_FREQS                : Number of periodic unit-circle sine and cosine
+                                frequency bands used to encode loop time t in
+                                Fourier mode (4 bands = 8 time features),
+                                ensuring seamless wrap-around at loop edges.
+                                Metric: Frequency count (int).
+
+GIF_DIR                       : Relative folder path scanned for animated .gif
+                                files (requires pygame-ce >= 2.5.2). Falls back
+                                to a procedural orbiting animation if empty.
                                 Metric: Folder path string (str).
 
 
@@ -121,7 +163,7 @@ COLOR_BG                      : Background fill color for the window canvas,
                                 Metric: RGB color tuple (int, int, int).
 
 COLOR_BORDER                  : Outline border color drawn around menu cards,
-                                image panels, charts, and neuron bars.
+                                media panels, charts, and neuron bars.
                                 Metric: RGB color tuple (int, int, int).
 
 COLOR_HEADER                  : Accent text color used for launcher titles,
@@ -129,13 +171,13 @@ COLOR_HEADER                  : Accent text color used for launcher titles,
                                 Metric: RGB color tuple (int, int, int).
 
 COLOR_LABEL                   : Highlight text color for graph row labels,
-                                launcher mode badges, zoom readouts, and image
+                                launcher mode badges, zoom readouts, and media
                                 inspection crosshairs.
                                 Metric: RGB color tuple (int, int, int).
 
 COLOR_NODE_NEG                : Peak fill color for strongly negative neuron
                                 activations (-1.0 or below), common in Tanh,
-                                LeakyReLU, and Linear layers.
+                                Sine, LeakyReLU, and Linear layers.
                                 Metric: RGB color tuple (int, int, int).
 
 COLOR_NODE_INACTIVE           : Neutral midpoint fill color for zero/inactive

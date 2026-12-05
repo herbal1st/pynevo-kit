@@ -36,18 +36,22 @@ Key Architectural Pillars:
 - Dict-Driven Assembly & Pure-NumPy Persistence: Networks can be built from
   plain Python dictionaries (from_config() / to_config()) without extra YAML
   or TOML dependencies, and saved or restored via self-contained .npz files.
-- Interactive Topology Workbench: Rather than a static demo, the studio acts
-  as a live visual lab. It pairs 10 structural wiring archetypes with switchable
-  coordinate encodings (Raw vs. Fourier) and per-layer activation toggling
-  across a 5-function mathematical palette.
+- Interactive Topology Workbench: Both the 2D Image and Spatiotemporal GIF
+  workbenches act as live visual labs. They pair 10 structural wiring presets
+  with switchable coordinate encodings (Raw vs. Fourier) and per-layer
+  activation toggling across a 6-function mathematical palette (including SIREN).
+- Infinite-Resolution Spatial Zoom: Scrolling over either media panel zooms
+  into the cursor—showing blocky pixels on the original raster image/GIF while
+  re-evaluating the neural network continuously at 256px resolution on the
+  right to reveal smooth, vector-like curves.
 - Dual-Scale Diagnostic Telemetry: Tracks both representation capacity (total
   neuron count) and computational size (trainable weights and biases) live,
   making structural tradeoffs immediately visible.
 - Signed / Diverging Color Mapping: Instead of clamping negative values to
   black, node colors blend smoothly across three stops: cool blue for negative
   activations (-1.0), dark neutral for zero/inactive (0.0), and warm orange
-  for positive (+1.0). This makes Tanh, ReLU, LeakyReLU, and Linear layers
-  easy to read at a glance.
+  for positive (+1.0). This makes Tanh, ReLU, LeakyReLU, Sine, and Linear
+  layers easy to read at a glance.
 - Dynamic Geometry & Typography: Font sizes, column widths, and bar heights
   scale automatically to layer counts and bottlenecks. Rendered text surfaces
   are cached in RAM, and side labels are capped so low-channel inputs and
@@ -81,9 +85,9 @@ Container      : Managed in neural_network/network.py (NeuralNetwork).
 Core Layers    : Managed in neural_network/layers.py.
                  - NeuralDenseLayer: Computes the linear step (X @ W + b) using
                    float32 by default for speed and low memory usage. Supports
-                   "normal", "he", and "xavier"/"glorot" weight initialization,
-                   optional L1/L2 penalties, pre-allocated output buffers, and
-                   gradient accumulation.
+                   "normal", "he", "xavier"/"glorot", and "siren" uniform
+                   weight initialization, optional L1/L2 penalties, pre-
+                   allocated output buffers, and gradient accumulation.
                  - LayerDropout: Inverted dropout regularization. Randomly
                    silences a fraction of neurons during training=True and
                    scales active ones so inference needs no extra adjustment.
@@ -107,6 +111,8 @@ Activations    : Managed in neural_network/activations.py.
                                          dtype-aware overflow clamping.
                  * SoftmaxLayer        : Converts raw scores into probabilities
                                          summing to 1.0 (with temperature).
+                 * ActivationSine      : SIREN sinusoidal wave (sin(omega * x))
+                                         paired with uniform sqrt(6/n) weights.
 
 Plain English  : Think of NeuralDenseLayer as the adjustable wiring between
                  neuron banks, and the activation right after it as the filter
@@ -143,7 +149,8 @@ Optimizers     : Managed in neural_network/optimizers.py.
                                       gradients for steady convergence.
                  - OptimizerAdam    : Combines momentum and adaptive scaling
                                       with bias correction; the default choice
-                                      for coordinate fitting.
+                                      for coordinate fitting (with gentle LR
+                                      decay via STUDIO_LR_DECAY).
 
 
 [4.0] ACTIVATION VISUALIZER (visualization/)
@@ -181,22 +188,31 @@ Column Renderer: Managed in visualization/graph_renderer.py
 -------------------------------------------------------------------------------
 Launcher Menu  : Managed in launcher/ (contracts.py, menu_screen.py,
                  app_runner.py) and bootstrapped from main.py.
-                 - Screen Protocol & MenuItem: Each mode registers a title,
-                   subtitle, badge, and lazy factory so heavy assets load only
-                   when launched.
+                 - Modes Registered:
+                   * Image Approximation [2D] : 2D still picture fitting.
+                   * GIF Approximation [GIF]  : Spatiotemporal looping GIFs
+                     (requires pygame-ce >= 2.5.2; automatically disables with
+                     a clear notice if legacy pygame is detected).
                  - Navigation: Use [Up]/[Down] + [Enter] (or hover + click a
                    card) to open a workbench. Pressing [Esc] inside a mode pops
                    back to the main menu and frees its state; pressing [Esc] on
                    the menu exits cleanly.
 
-Workbench Idea : Coordinate-Based Neural Image Approximation trains an MLP to
-                 store a picture purely inside its weights by learning a math
-                 mapping from pixel position (x, y) -> (R, G, B) via live
-                 mini-batch backpropagation (MSE loss + Adam optimizer).
+Workbench Idea : - Image Mode (studio/core.py, studio/screen.py):
+                   Trains an MLP to memorize a 2D picture purely inside its
+                   weights by learning (x, y) -> (R, G, B) via live mini-batch
+                   backpropagation (MSE loss + Adam).
+                 - GIF Mode (studio/gif_session.py, studio/gif_screen.py):
+                   Extends the same idea to time: (x, y, t) -> (R, G, B). Each
+                   training step samples random (x, y, t) points across all
+                   frames at once, while display playback advances continuous
+                   loop time t so the network smoothly interpolates even
+                   between discrete frames in slow motion.
 
 The 10 Hidden Archetypes ([1-9] and [0]):
 Managed in studio/archetypes.py. Organized into 5 balanced pairs (parameter
-counts shown for default Fourier-4 mode with 18 input features):
+counts shown for default Image Fourier-4 mode with 18 inputs at 64 neurons;
+GIF mode defaults to 96 neurons and 26 inputs):
 
 - Pair A: Sequential Baselines
   * [1] Uniform Stack        : 64 -> 64 -> 64          (192 N | 9.7k Weights)
@@ -222,49 +238,63 @@ Coordinate Encoding (studio/encoding.py):
 - Raw coordinates alone struggle to draw crisp boundaries ("spectral bias"),
   so press [Tab] at any time to compare both modes:
   * [FOURIER] : Expands (x, y) into multi-frequency sine and cosine waves
-                (18 inputs at default 4 bands) so networks resolve sharp edges.
-  * [RAW]     : Passes plain normalized (x, y) positions (2 inputs), exposing
-                how standard MLPs fit smooth low-frequency shapes first.
+                (18 inputs at 4 spatial bands) so networks resolve sharp edges.
+                In GIF mode, time t also maps onto periodic unit-circle waves
+                (ST1..CT4, 26 total inputs) so loops wrap seamlessly at t=0/1.
+  * [RAW]     : Passes plain normalized coordinates (2 inputs X, Y for images;
+                3 inputs X, Y, T for GIFs), exposing how standard MLPs fit
+                smooth low-frequency shapes first.
 
-The 5-Function Activation Palette:
+The 6-Function Activation Palette:
 - Every layer and lateral side-array can be switched live across:
   * TANH : Smooth S-curve in [-1, 1] (paired with Xavier weight init).
   * RELU : Zeroes negatives [0, inf) for sparse edge cuts (He weight init).
   * LEAK : Leaky ReLU with 0.01x negative slope to prevent dead neurons.
   * SIG  : Logistic curve in (0, 1) with overflow clamping.
   * LIN  : Identity pass-through (pure linear / affine combination).
+  * SIN  : SIREN sinusoidal wave (sin(omega * x)) for smooth continuous detail.
 
-3-Panel UI Layout (studio/workbench_ui.py & studio/screen.py):
+3-Panel UI Layout (studio/workbench_ui.py, screen.py & gif_screen.py):
 - Left Top Card  : Active preset title, [FOURIER]/[RAW] tag, clickable layer
                    badges ([H1:TANH 64N]) with blue focus ring, and macro
                    telemetry (TOTAL: N NEURONS | W WEIGHTS).
-- Left Panel     : Target image scaled to native aspect ratio inside a square
-                   frame, with live mouse inspection crosshairs.
+- Left Panel     : Target image or GIF scaled to native aspect ratio inside a
+                   square frame (crops raster pixels when zoomed), with live
+                   mouse inspection crosshairs.
 - Center Panel   : Live NetworkGraph animating pixel (0, 0) or hovered pixel.
 - Right Top Card : Telemetry monitor showing smoothed MATCH %, STEP count, and
                    ZOOM depth, plus a trailing 1:1 pixel accuracy curve.
-- Right Panel    : Live generated neural approximation (cached when paused).
-- Footer Area    : Centered gold active image filename above shortcut hints.
+- Right Panel    : Live generated neural approximation (re-evaluates zoomed
+                   crops continuously at 256px density; cached when idle).
+- Footer Area    : Centered gold media status (plus GIF frame/time/speed/zoom)
+                   above the keyboard and mouse shortcut hints.
 
 Launcher Controls:
 - [Up] / [Down]     : Move focus across menu entries.
 - [Enter] / [Click] : Launch selected workbench mode.
 - [Esc]             : Quit application from the menu.
 
-Studio Controls:
+Shared Studio Controls:
 - [1-0]             : Select Hidden Archetype (1 through 9, and 0).
 - [Tab]             : Toggle Coordinate Encoding ([FOURIER] <-> [RAW]).
 - [Left] / [Right]  : Move selection frame across layer badges.
-- [Up] / [Down]     : Cycle active layer's activation across the palette.
-- [I] / [Shift + I] : Cycle target images forward / backward.
+- [Up] / [Down]     : Cycle active layer's activation across the 6-item palette.
+- [I] / [Shift + I] : Cycle target images or GIFs forward / backward.
 - [Z] / [Shift + Z] : Zoom accuracy curve viewport in / out.
-- [Mouse Scroll]    : Continuous logarithmic zoom on accuracy curve.
+- [Mouse Scroll]    : Hover over either media panel to zoom spatially into the
+                      cursor; hover over the top-right chart to zoom the curve.
 - [Mouse Click]     : Click any layer badge to focus and step its activation
-                      (Left: +1, Right: -1). Click either image panel (Left or
-                      Right) to cycle target images.
+                      (Left: +1, Right: -1). Click either media panel (Left or
+                      Right) to cycle target images or GIFs.
 - [R]               : Reset network weights and restart training.
-- [Space]           : Pause / resume training.
+- [Space]           : Pause / resume training (GIF playback keeps running).
 - [Esc]             : Return to the PyNevo Kit launcher menu.
+
+Additional GIF Controls:
+- [P]               : Freeze / resume GIF playback independently of training.
+- [W] / [S]         : Increase / decrease playback speed (0.0625x to 2.0x).
+- [A] / [D]         : Freeze playback and scrub backward / forward in time by
+                      the active playback speed (great for 0.0625x inspection).
 
 
 [6.0] COMPLETE PROJECT STRUCTURE
@@ -278,7 +308,9 @@ ProjectRoot/
 ├── README.md                       # System architecture & workbench guide
 ├── MANUAL.txt                      # Detailed config.py & theme field guide
 │
-├── images/                         # Optional user pictures (.png/.jpg/.bmp)
+├── media/                          # User target media folders
+│   ├── images/                     # Optional user pictures (.png/.jpg/.bmp)
+│   └── gifs/                       # Optional animated loops (.gif)
 │
 ├── launcher/                       # Reusable Pygame Menu & Screen Framework
 │   ├── contracts.py                # Screen protocol, MenuItem & MenuTheme
@@ -287,7 +319,7 @@ ProjectRoot/
 │
 ├── neural_network/                 # Pure-NumPy MLP & Backpropagation Engine
 │   ├── layers.py                   # NeuralDenseLayer, LayerDropout & inits
-│   ├── activations.py              # 6 activation classes & create_activation
+│   ├── activations.py              # 6+1 activations (incl. SIREN) & factory
 │   ├── blocks.py                   # Composite LateralDenseBlock dual-stream
 │   ├── network.py                  # Multi-lateral MLP, dict specs & .npz I/O
 │   ├── losses.py                   # MSE, MAE, BCE, CCE & fused Softmax-CCE
@@ -295,11 +327,13 @@ ProjectRoot/
 │
 ├── studio/                         # Coordinate Media Workbench & Session Core
 │   ├── archetypes.py               # 10 topology presets & config builders
-│   ├── encoding.py                 # Raw (x, y) & Fourier harmonic encoder
-│   ├── media_loader.py             # Image loading & procedural fallback
-│   ├── workbench_ui.py             # Reusable 3-panel layout, chart & cards
-│   ├── core.py                     # ImageApproxSession training & caching
-│   └── screen.py                   # ImageApproxScreen controller (Screen API)
+│   ├── encoding.py                 # Raw, Fourier & periodic time encoder
+│   ├── media_loader.py             # Image/GIF loaders & procedural fallbacks
+│   ├── workbench_ui.py             # Reusable 3-panel layout, viewport & chart
+│   ├── core.py                     # ImageApproxSession training & zoom cache
+│   ├── gif_session.py              # GifApproxSession (x,y,t) & loop playback
+│   ├── screen.py                   # ImageApproxScreen controller (Screen API)
+│   └── gif_screen.py               # GifApproxScreen controller (Screen API)
 │
 └── visualization/                  # Agnostic Pygame Activation Visualizer
     ├── graph_layout.py             # GraphTheme, font cache & layout geometry

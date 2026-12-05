@@ -11,15 +11,17 @@ from studio.core import ImageApproxSession
 from studio.workbench_ui import (
     DEFAULT_CHART_SPAN,
     DemoLayout,
+    MediaViewport,
     build_chart_backdrop,
     compute_layout,
     compute_media_rect,
     compute_slot_rects,
+    compute_zoom_render_size,
+    crop_raster_grid,
     draw_crosshair,
     draw_footer,
     draw_info_card,
     draw_match_chart,
-    resolve_probe_pixel,
     step_zoom,
 )
 from visualization.network_graph import NetworkGraph
@@ -38,9 +40,8 @@ _ARCH_KEYS: Dict[int, int] = {
 }
 
 _IMAGE_HINT: str = (
-    "[1-0] Architecture  [Tab] Fourier Mode  [Left/Right] Select Layer  "
-    "[Up/Down] Toggle Activation  [I / Shift+I] Image  "
-    "[Z / Shift+Z / Scroll] Zoom  [R] Reset  [Space] Pause"
+    "[1-0] Arch  [Tab] Fourier  [Arrows] Layer/Act  [I/Shift+I] Image  "
+    "[Z/Shift+Z] Chart  [Scroll] Zoom  [R] Reset  [Space] Pause"
 )
 
 
@@ -56,9 +57,12 @@ class ImageApproxScreen:
         self.win_w, self.win_h = screen_size
         self.layout: DemoLayout = compute_layout(self.win_w, self.win_h)
         self.session: ImageApproxSession = ImageApproxSession()
+        self.viewport: MediaViewport = MediaViewport()
 
         self.chart_span: float = DEFAULT_CHART_SPAN
+        self._target_dirty: bool = True
         self._pred_dirty: bool = True
+        self._was_zoomed: bool = False
 
         g_rect = self.layout.graph_rect
         self.graph: NetworkGraph = NetworkGraph(
@@ -107,7 +111,7 @@ class ImageApproxScreen:
             return "quit"
 
         if event.type == pygame.MOUSEWHEEL:
-            self.chart_span = step_zoom(self.chart_span, event.y)
+            self._handle_mouse_wheel(event.y)
             return None
 
         if event.type == pygame.MOUSEBUTTONDOWN:
@@ -124,10 +128,15 @@ class ImageApproxScreen:
 
     def update(self, dt: float = 0.0) -> None:
         """
-        Advances training step and updates scaled prediction surface.
+        Advances training step and updates scaled target/prediction views.
         """
         _ = dt
         self.session.step_batch()
+
+        if self._target_dirty:
+            self._refresh_target_surface()
+            self._target_dirty = False
+
         if not self.session.paused or self._pred_dirty:
             self._refresh_prediction_surface()
             self._pred_dirty = False
@@ -139,15 +148,11 @@ class ImageApproxScreen:
         slot_rects = compute_slot_rects(
             self.layout.info_rect, len(self.session.layer_slots)
         )
-        grid_w = self.session.grid_w
-        grid_h = self.session.grid_h
-        px, py = resolve_probe_pixel(
+        u, v = self.viewport.probe_uv(
             pygame.mouse.get_pos(),
             (self._left_media_rect, self._right_media_rect),
-            grid_w,
-            grid_h,
         )
-        activations = self.session.inspect_pixel(px, py)
+        activations = self.session.inspect_uv(u, v)
 
         self.graph.input_labels = self.session.input_labels
         self.graph.layer_headers = self.session.layer_headers
@@ -170,10 +175,10 @@ class ImageApproxScreen:
         )
 
         draw_crosshair(
-            surface, self._left_media_rect, px, py, grid_w, grid_h
+            surface, self._left_media_rect, u, v, self.viewport
         )
         draw_crosshair(
-            surface, self._right_media_rect, px, py, grid_w, grid_h
+            surface, self._right_media_rect, u, v, self.viewport
         )
 
         draw_info_card(
@@ -201,11 +206,30 @@ class ImageApproxScreen:
             surface,
             self.win_w,
             self.win_h,
-            f"IMAGE: {self.session.active_image_name}",
+            self._format_media_label(),
             _IMAGE_HINT,
             self.media_font,
             self.hint_font,
         )
+
+    def _handle_mouse_wheel(self, delta_y: int) -> None:
+        """
+        Routes scroll wheel to chart or cursor-anchored media zoom.
+        """
+        mouse_pos = pygame.mouse.get_pos()
+        if self.layout.chart_rect.collidepoint(mouse_pos):
+            self.chart_span = step_zoom(self.chart_span, delta_y)
+            return
+
+        for rect in (self._left_media_rect, self._right_media_rect):
+            if rect.collidepoint(mouse_pos):
+                rel_x = (mouse_pos[0] - rect.x) / float(max(1, rect.w))
+                rel_y = (mouse_pos[1] - rect.y) / float(max(1, rect.h))
+                self.viewport.zoom_at(delta_y, rel_x, rel_y)
+                self._sync_small_surfaces()
+                self._target_dirty = True
+                self._pred_dirty = True
+                return
 
     def _handle_mouse_down(
         self,
@@ -231,8 +255,9 @@ class ImageApproxScreen:
         if clicked_left or clicked_right:
             self.session.select_image(delta)
             self.chart_span = DEFAULT_CHART_SPAN
+            self.viewport.reset()
             self._sync_media_buffers()
-            self._refresh_target_surface()
+            self._target_dirty = True
             self._pred_dirty = True
 
     def _handle_key_down(
@@ -279,8 +304,9 @@ class ImageApproxScreen:
             step = -1 if (event.mod & pygame.KMOD_SHIFT) else 1
             self.session.select_image(step)
             self.chart_span = DEFAULT_CHART_SPAN
+            self.viewport.reset()
             self._sync_media_buffers()
-            self._refresh_target_surface()
+            self._target_dirty = True
             self._pred_dirty = True
         elif event.key == pygame.K_z:
             zoom_step = -1 if (event.mod & pygame.KMOD_SHIFT) else 1
@@ -308,18 +334,44 @@ class ImageApproxScreen:
         )
         disp_size = (self._left_media_rect.w, self._left_media_rect.h)
 
-        self._target_small = pygame.Surface((grid_w, grid_h))
-        self._pred_small = pygame.Surface((grid_w, grid_h))
         self._target_scaled = pygame.Surface(disp_size)
         self._pred_scaled = pygame.Surface(disp_size)
+        self._was_zoomed = not self.viewport.is_zoomed
+        self._sync_small_surfaces()
+
+    def _sync_small_surfaces(self) -> None:
+        """
+        Sizes offscreen source buffers for 1.0x or 256px zoomed rendering.
+        """
+        zoomed = self.viewport.is_zoomed
+        if zoomed == self._was_zoomed:
+            return
+
+        self._was_zoomed = zoomed
+        if zoomed:
+            zw, zh = compute_zoom_render_size(
+                self.session.grid_w, self.session.grid_h
+            )
+            self._target_small = pygame.Surface((zw, zh))
+            self._pred_small = pygame.Surface((zw, zh))
+        else:
+            gw, gh = self.session.grid_w, self.session.grid_h
+            self._target_small = pygame.Surface((gw, gh))
+            self._pred_small = pygame.Surface((gw, gh))
 
     def _refresh_target_surface(self) -> None:
         """
         Blits and scales the active target image onto the display surface.
         """
-        pygame.surfarray.blit_array(
-            self._target_small, self.session.target_grid
-        )
+        if self.viewport.is_zoomed:
+            zw, zh = self._target_small.get_size()
+            grid = crop_raster_grid(
+                self.session.target_grid, self.viewport, zw, zh
+            )
+        else:
+            grid = self.session.target_grid
+
+        pygame.surfarray.blit_array(self._target_small, grid)
         pygame.transform.scale(
             self._target_small,
             (self._left_media_rect.w, self._left_media_rect.h),
@@ -330,10 +382,26 @@ class ImageApproxScreen:
         """
         Blits and scales the current network prediction onto display surface.
         """
-        pred_grid = self.session.render_prediction_grid()
+        if self.viewport.is_zoomed:
+            zw, zh = self._pred_small.get_size()
+            pred_grid = self.session.render_zoomed_prediction(
+                self.viewport.bounds(), zw, zh
+            )
+        else:
+            pred_grid = self.session.render_prediction_grid()
+
         pygame.surfarray.blit_array(self._pred_small, pred_grid)
         pygame.transform.scale(
             self._pred_small,
             (self._right_media_rect.w, self._right_media_rect.h),
             self._pred_scaled,
         )
+
+    def _format_media_label(self) -> str:
+        """
+        Builds footer label including zoom factor when zoomed in.
+        """
+        base = f"IMAGE: {self.session.active_image_name}"
+        if self.viewport.is_zoomed:
+            return f"{base} | VIEW: {self.viewport.zoom:.2f}x"
+        return base

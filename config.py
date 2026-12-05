@@ -5,19 +5,30 @@ Global configuration settings for neural network visualization.
 from typing import Tuple
 
 # ------ Display & Window Settings ------
-SCREEN_WIDTH: int = 1600  # pixels
-SCREEN_HEIGHT: int = 900  # pixels
+SCREEN_WIDTH: int = 1280  # pixels
+SCREEN_HEIGHT: int = 720  # pixels
 FPS: int = 60  # hertz
+
+# ------ Studio Shared Settings ------
+STUDIO_STEPS_PER_FRAME: int = 8  # steps
+STUDIO_LEARNING_RATE: float = 0.01  # rate
+STUDIO_LR_DECAY: float = 0.0002  # decay
+STUDIO_FOURIER_FREQS: int = 4  # count
+STUDIO_CHART_MIN_PCT: float = 70.0  # percent
 
 # ------ Image Approximation Settings ------
 IMAGE_GRID_SIZE: int = 144  # pixels
 IMAGE_HIDDEN_NEURONS: int = 64  # neurons
 IMAGE_BATCH_SIZE: int = 256  # samples
-IMAGE_STEPS_PER_FRAME: int = 8  # steps
-IMAGE_LEARNING_RATE: float = 0.01  # rate
-IMAGE_FOURIER_FREQS: int = 4  # count
-IMAGE_CHART_MIN_PCT: float = 70.0  # percent
-IMAGE_DIR: str = "images"  # folder
+IMAGE_DIR: str = "media/images"  # folder
+
+# ------ GIF Approximation Settings ------
+GIF_GRID_SIZE: int = 128  # pixels
+GIF_HIDDEN_NEURONS: int = 96  # neurons
+GIF_BATCH_SIZE: int = 512  # samples
+GIF_MAX_FRAMES: int = 50  # frames
+GIF_TIME_FREQS: int = 4  # count
+GIF_DIR: str = "media/gifs"  # folder
 
 # ------ Network Graph Layout & Toggles ------
 GRAPH_SPACING: int = 6  # pixels
