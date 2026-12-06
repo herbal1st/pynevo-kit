@@ -40,7 +40,7 @@ _ARCH_KEYS: Dict[int, int] = {
 }
 
 _IMAGE_HINT: str = (
-    "[1-0] Arch  [Tab] Fourier  [Arrows] Layer/Act  [I/Shift+I] Image  "
+    "[1-0] Model  [Tab] Fourier  [Arrows] Layer/Act  [I/Shift+I] Image  "
     "[Z/Shift+Z] Chart  [Scroll] Zoom  [R] Reset  [Space] Pause"
 )
 

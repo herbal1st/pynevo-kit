@@ -13,8 +13,9 @@
 ===============================================================================
 
 [!] CROSS-REFERENCE NOTICE:
-    - For all global display settings, layout toggles, studio knobs, and
-      color palette keys in config.py, refer to MANUAL.txt.
+    - For all global display settings, layout toggles, studio knobs, color
+      palette keys (config.py), and benchmark sweep settings
+      (benchmark/bench_config.py), refer to MANUAL.txt.
 
 
 [1.0] SYSTEM OVERVIEW & ARCHITECTURE
@@ -297,7 +298,36 @@ Additional GIF Controls:
                       the active playback speed (great for 0.0625x inspection).
 
 
-[6.0] COMPLETE PROJECT STRUCTURE
+[6.0] BENCHMARK SUITE (benchmark/)
+-------------------------------------------------------------------------------
+Purpose        : Headless, zero-UI ablation runner for systematically testing
+                 how fast and accurately different models, layer widths,
+                 encodings, and activation combinations learn across images
+                 and GIFs.
+
+Modules        : - benchmark/bench_config.py : Standalone benchmark settings
+                   (target filters, model keys, encodings, hidden widths, step
+                   budget, early-stopping patience, checkpoints, and seed).
+                 - benchmark/tasks.py        : Loads targets via media_loader
+                   and expands requested model/activation combinations.
+                 - benchmark/runner.py       : Runs seeded pure-NumPy training
+                   with noiseless validation (full-grid for images; strided
+                   validation + optional chunked full-grid final check for
+                   GIFs) and patience-based early stopping when accuracy stalls.
+                 - benchmark/storage.py      : Flushes fixed-width aligned rows
+                   to benchmark_results/results.csv after every run, skips
+                   completed keys on resume, and writes a ranked summary to
+                   benchmark_results/leaderboard.txt.
+                 - benchmark/run.py          : Double-click-ready launcher (or
+                   run via `python -m benchmark.run` from the project root).
+
+Workflow Tips  : - Every completed run is saved immediately, so Ctrl+C safely
+                   preserves progress and re-running skips finished keys.
+                 - Keep benchmark_results/ ignored in .gitignore so local logs
+                   stay out of source control while benchmark/ stays tracked.
+
+
+[7.0] COMPLETE PROJECT STRUCTURE
 -------------------------------------------------------------------------------
 
 ProjectRoot/
@@ -305,17 +335,25 @@ ProjectRoot/
 ├── config.py                       # Global window, studio & RGB theme config
 ├── main.py                         # Minimal entry point starting LauncherApp
 ├── requirements.txt                # Minimal dependencies (numpy, pygame-ce)
+├── icon.png                        # Optional window titlebar/taskbar icon
 ├── README.md                       # System architecture & workbench guide
-├── MANUAL.txt                      # Detailed config.py & theme field guide
+├── MANUAL.txt                      # Detailed config.py & bench_config guide
 │
 ├── media/                          # User target media folders
 │   ├── images/                     # Optional user pictures (.png/.jpg/.bmp)
 │   └── gifs/                       # Optional animated loops (.gif)
 │
+├── benchmark/                      # Headless Ablation & Leaderboard Suite
+│   ├── bench_config.py             # Sweep scope, budget & patience settings
+│   ├── tasks.py                    # Media target loading & task expansion
+│   ├── runner.py                   # Seeded training, validation & early stop
+│   ├── storage.py                  # Aligned CSV persistence & leaderboard.txt
+│   └── run.py                      # Double-click & CLI benchmark entry point
+│
 ├── launcher/                       # Reusable Pygame Menu & Screen Framework
 │   ├── contracts.py                # Screen protocol, MenuItem & MenuTheme
 │   ├── menu_screen.py              # Centered card launcher UI & input logic
-│   └── app_runner.py               # Shared window loop & back/quit routing
+│   └── app_runner.py               # Shared window loop, icon & back/quit
 │
 ├── neural_network/                 # Pure-NumPy MLP & Backpropagation Engine
 │   ├── layers.py                   # NeuralDenseLayer, LayerDropout & inits

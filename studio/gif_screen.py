@@ -40,7 +40,7 @@ _ARCH_KEYS: Dict[int, int] = {
 }
 
 _GIF_HINT: str = (
-    "[1-0] Arch  [Tab] Fourier  [Arrows] Layer/Act  [I/Shift+I] GIF  "
+    "[1-0] Model  [Tab] Fourier  [Arrows] Layer/Act  [I/Shift+I] GIF  "
     "[P] Play/Freeze  [W/S] Speed  [A/D] Scrub  [Scroll] Zoom  "
     "[R] Reset  [Space] Pause"
 )

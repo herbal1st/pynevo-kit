@@ -204,6 +204,86 @@ COLOR_NODE_ACTIVE             : Peak fill color for strongly positive neuron
   act as defaults for MenuTheme. To customize window title, card dimensions, or
   colors independently, pass a MenuTheme(...) into LauncherApp(items, theme=...).
 
+
 ===============================================================================
-[!] END OF MANUAL | ALIGNED WITH config.py, launcher/, AND visualization/
+          BENCHMARK CONFIGURATION (benchmark/bench_config.py)
+===============================================================================
+
+[BENCHMARK - SCOPE & TARGET SELECTION]
+-------------------------------------------------------------------------------
+BENCH_MODE                    : Selects which media type the headless benchmark
+                                tests: "image", "gif", or "both".
+                                Metric: Mode string (str).
+
+BENCH_TARGETS                 : Optional tuple of specific filenames to test
+                                (e.g. ("illumonkey.jpg",)). Set to None to test
+                                every file in the active media folder(s).
+                                Metric: Filename filter tuple or None.
+
+BENCH_MODELS                  : Optional tuple of preset keys ("1" through "0")
+                                to test (e.g. ("1", "2")). Set to None to sweep
+                                all 10 hidden architectures.
+                                Metric: Model key tuple or None.
+
+BENCH_ENCODINGS               : Coordinate encoding modes to benchmark, such as
+                                ("fourier",), ("raw",), or ("fourier", "raw").
+                                Metric: Encoding tuple (Tuple[str, ...]).
+
+BENCH_HIDDEN_NEURONS          : Base hidden layer widths to benchmark (e.g.
+                                (64,) or (64, 96, 128)). Stored in the resume
+                                key so multiple sizes coexist in results.csv.
+                                Metric: Neuron widths (Tuple[int, ...]).
+
+BENCH_ACTIVATIONS             : Activation functions combined across every slot
+                                of each tested model (defaults to all 6 in
+                                ACTIVATION_PALETTE; shrink to limit combos).
+                                Metric: Activation names (Tuple[str, ...]).
+
+
+[BENCHMARK - TRAINING BUDGET & EARLY STOPPING]
+-------------------------------------------------------------------------------
+BENCH_MAX_STEPS               : Hard upper step limit per benchmark run before
+                                stopping if early stopping has not triggered.
+                                Metric: Step count (int).
+
+BENCH_EVAL_EVERY              : Interval in training steps between noiseless
+                                validation checks for early stopping.
+                                Metric: Step interval (int).
+
+BENCH_PATIENCE                : Number of steps allowed without meaningful gain
+                                (BENCH_MIN_DELTA) before stopping a run early.
+                                Metric: Step patience (int).
+
+BENCH_MIN_DELTA               : Minimum validation Match % improvement required
+                                to reset the early-stopping patience counter
+                                (ignores tiny random fluctuations).
+                                Metric: Percentage points (float).
+
+BENCH_CHECKPOINTS             : Specific training steps where validation Match %
+                                is recorded into s<step> columns in results.csv.
+                                Metric: Step milestones (Tuple[int, ...]).
+
+
+[BENCHMARK - VALIDATION & OUTPUT SETTINGS]
+-------------------------------------------------------------------------------
+BENCH_GIF_VAL_SAMPLES         : Fixed number of evenly spaced (x, y, t) points
+                                used for fast noiseless validation checks during
+                                GIF runs.
+                                Metric: Sample count (int).
+
+BENCH_GIF_FULL_EVAL           : When True, evaluates exact MSE across every frame
+                                and pixel of the GIF once at the end of each
+                                run for final_pct accuracy.
+                                Metric: Toggle boolean (bool).
+
+BENCH_SEED                    : Fixed random seed applied at the start of every
+                                individual run for reproducible comparisons.
+                                Metric: Seed integer (int).
+
+BENCH_RESULTS_DIR             : Output folder where aligned results.csv and
+                                ranked leaderboard.txt reports are written.
+                                Metric: Folder path string (str).
+
+===============================================================================
+[!] END OF MANUAL | ALIGNED WITH config.py, bench_config.py & visualization/
 ===============================================================================
