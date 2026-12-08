@@ -8,17 +8,23 @@ import pygame
 
 import config
 from studio.core import ImageApproxSession
-from studio.workbench_ui import (
-    DEFAULT_CHART_SPAN,
+from studio.ui_layout import (
     DemoLayout,
-    MediaViewport,
-    build_chart_backdrop,
+    WorkbenchFonts,
+    build_workbench_fonts,
     compute_layout,
-    compute_media_rect,
     compute_slot_rects,
+)
+from studio.viewport import (
+    MediaViewport,
+    compute_media_rect,
     compute_zoom_render_size,
     crop_raster_grid,
     draw_crosshair,
+)
+from studio.workbench_ui import (
+    DEFAULT_CHART_SPAN,
+    build_chart_backdrop,
     draw_footer,
     draw_info_card,
     draw_match_chart,
@@ -35,13 +41,12 @@ _ARCH_KEYS: Dict[int, int] = {
     pygame.K_6: 5,
     pygame.K_7: 6,
     pygame.K_8: 7,
-    pygame.K_9: 8,
-    pygame.K_0: 9,
 }
 
-_IMAGE_HINT: str = (
-    "[1-0] Model  [Tab] Fourier  [Arrows] Layer/Act  [I/Shift+I] Image  "
-    "[Z/Shift+Z] Chart  [Scroll] Zoom  [R] Reset  [Space] Pause"
+_IMAGE_HINTS: Tuple[str, str] = (
+    "[1-8] Model   [Tab] Fourier   [B] BN   [Arrows] Layer/Act",
+    "[I/Shift+I] Image   [Z/Shift+Z] Chart   [Scroll] Zoom   "
+    "[R] Reset   [Space] Pause",
 )
 
 
@@ -72,22 +77,12 @@ class ImageApproxScreen:
             layer_headers=self.session.layer_headers,
         )
 
-        self.title_font: pygame.font.Font = pygame.font.SysFont(
-            "monospace", 17, bold=True
+        self.fonts: WorkbenchFonts = build_workbench_fonts(
+            self.layout,
+            _IMAGE_HINTS,
+            self.session.hidden_neurons,
+            self.win_w,
         )
-        self.badge_font: pygame.font.Font = pygame.font.SysFont(
-            "monospace", 12, bold=True
-        )
-        self.body_font: pygame.font.Font = pygame.font.SysFont(
-            "monospace", 14, bold=False
-        )
-        self.media_font: pygame.font.Font = pygame.font.SysFont(
-            "monospace", 16, bold=True
-        )
-        self.hint_font: pygame.font.Font = pygame.font.SysFont(
-            "monospace", 14, bold=False
-        )
-
         self.chart_backdrop: pygame.Surface = build_chart_backdrop(
             self.layout.chart_rect
         )
@@ -186,9 +181,10 @@ class ImageApproxScreen:
             self.layout.info_rect,
             self.session,
             slot_rects,
-            self.title_font,
-            self.badge_font,
-            self.body_font,
+            self.fonts.title_font,
+            self.fonts.badge_font,
+            self.fonts.body_font,
+            self.fonts.badge_two_line,
         )
         draw_match_chart(
             surface,
@@ -198,8 +194,8 @@ class ImageApproxScreen:
             self.session.smoothed_match_percent,
             self.session.step_count,
             self.chart_span,
-            self.title_font,
-            self.body_font,
+            self.fonts.chart_title_font,
+            self.fonts.chart_body_font,
         )
         self.graph.draw_activations(surface, activations)
         draw_footer(
@@ -207,9 +203,9 @@ class ImageApproxScreen:
             self.win_w,
             self.win_h,
             self._format_media_label(),
-            _IMAGE_HINT,
-            self.media_font,
-            self.hint_font,
+            _IMAGE_HINTS,
+            self.fonts.media_font,
+            self.fonts.hint_font,
         )
 
     def _handle_mouse_wheel(self, delta_y: int) -> None:
@@ -279,6 +275,12 @@ class ImageApproxScreen:
             self.session.toggle_fourier()
             self.chart_span = DEFAULT_CHART_SPAN
             self._pred_dirty = True
+            return None
+
+        if event.key == pygame.K_b:
+            if self.session.toggle_bottleneck():
+                self.chart_span = DEFAULT_CHART_SPAN
+                self._pred_dirty = True
             return None
 
         slot_count = len(self.session.layer_slots)

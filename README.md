@@ -38,9 +38,10 @@ Key Architectural Pillars:
   plain Python dictionaries (from_config() / to_config()) without extra YAML
   or TOML dependencies, and saved or restored via self-contained .npz files.
 - Interactive Topology Workbench: Both the 2D Image and Spatiotemporal GIF
-  workbenches act as live visual labs. They pair 10 structural wiring presets
-  with switchable coordinate encodings (Raw vs. Fourier) and per-layer
-  activation toggling across a 6-function mathematical palette (including SIREN).
+  workbenches act as live visual labs. They pair 8 structural wiring presets
+  and a live [B] bottleneck compression toggle with switchable coordinate
+  encodings (Raw vs. Fourier) and per-layer activation toggling across a
+  6-function mathematical palette (including RAW and Fourier SIREN).
 - Infinite-Resolution Spatial Zoom: Scrolling over either media panel zooms
   into the cursor—showing blocky pixels on the original raster image/GIF while
   re-evaluating the neural network continuously at 256px resolution on the
@@ -53,10 +54,10 @@ Key Architectural Pillars:
   activations (-1.0), dark neutral for zero/inactive (0.0), and warm orange
   for positive (+1.0). This makes Tanh, ReLU, LeakyReLU, Sine, and Linear
   layers easy to read at a glance.
-- Dynamic Geometry & Typography: Font sizes, column widths, and bar heights
-  scale automatically to layer counts and bottlenecks. Rendered text surfaces
-  are cached in RAM, and side labels are capped so low-channel inputs and
-  outputs stay well proportioned.
+- Dynamic Geometry & Responsive Typography: Graph column widths and bar heights
+  scale automatically to layer counts and bottlenecks, while workbench cards
+  and two-row footer hints pre-fit their fonts to window dimensions (falling
+  back to two-line layer badges on smaller screens).
 - Oscilloscope Telemetry Chart: The match monitor plots training progress on a
   scrolling 1:1 pixel-per-frame curve anchored at 100% with smooth logarithmic
   zooming and zero aliasing jitter.
@@ -67,6 +68,11 @@ Key Architectural Pillars:
 Container      : Managed in neural_network/network.py (NeuralNetwork).
                  Builds an ordered stack of dense layers, composite lateral
                  blocks, activation functions, and optional dropout layers.
+                 - Per-Layer Init & Scoped Kwargs: Supports per-layer lists for
+                   weight_init and activation_kwargs (plus output_weight_init),
+                   letting each layer pick its ideal initializer (He, Xavier,
+                   SIREN) and letting Layer 1 RAW SIREN use a high-frequency
+                   omega_0 without affecting deeper layers.
                  - Generalized Lateral Topology: Attach parallel side-stream
                    branches to any hidden layer (or multiple layers at once,
                    such as front/back lateral sandwiches) via lateral_spec.
@@ -86,9 +92,10 @@ Container      : Managed in neural_network/network.py (NeuralNetwork).
 Core Layers    : Managed in neural_network/layers.py.
                  - NeuralDenseLayer: Computes the linear step (X @ W + b) using
                    float32 by default for speed and low memory usage. Supports
-                   "normal", "he", "xavier"/"glorot", and "siren" uniform
-                   weight initialization, optional L1/L2 penalties, pre-
-                   allocated output buffers, and gradient accumulation.
+                   "normal", "he", "xavier"/"glorot", "siren", and
+                   "siren_first" (1 / n_in bounds for Layer 1 RAW SIREN) weight
+                   initialization, optional L1/L2 penalties, pre-allocated
+                   output buffers, and gradient accumulation.
                  - LayerDropout: Inverted dropout regularization. Randomly
                    silences a fraction of neurons during training=True and
                    scales active ones so inference needs no extra adjustment.
@@ -97,8 +104,8 @@ Composite      : Managed in neural_network/blocks.py.
 Blocks           - LateralDenseBlock: Composite parallel layer running two
                    dense streams side by side (a primary Trunk and a lateral
                    Side-Array) and combining them via addition (Z = H + S).
-                   During learning, error signals flow unattenuated into both
-                   branches simultaneously, creating a clean gradient highway.
+                   Supports independent trunk_kwargs and side_kwargs, and
+                   splits backward error signals into both branches equally.
 
 Activations    : Managed in neural_network/activations.py.
                  Includes a unified create_activation() factory shared across
@@ -113,7 +120,7 @@ Activations    : Managed in neural_network/activations.py.
                  * SoftmaxLayer        : Converts raw scores into probabilities
                                          summing to 1.0 (with temperature).
                  * ActivationSine      : SIREN sinusoidal wave (sin(omega * x))
-                                         paired with uniform sqrt(6/n) weights.
+                                         for smooth continuous detail.
 
 Plain English  : Think of NeuralDenseLayer as the adjustable wiring between
                  neuron banks, and the activation right after it as the filter
@@ -210,30 +217,31 @@ Workbench Idea : - Image Mode (studio/core.py, studio/screen.py):
                    loop time t so the network smoothly interpolates even
                    between discrete frames in slow motion.
 
-The 10 Hidden Archetypes ([1-9] and [0]):
-Managed in studio/archetypes.py. Organized into 5 balanced pairs (parameter
-counts shown for default Image Fourier-4 mode with 18 inputs at 64 neurons;
-GIF mode defaults to 96 neurons and 26 inputs):
+The 8 Hidden Archetypes ([1-8]) & [B] Bottleneck Toggle:
+Managed in studio/archetypes.py. Counts below show default Image Fourier-4 mode
+(18 inputs, 64 neurons; GIF mode defaults to 96 neurons and 26 inputs):
 
-- Pair A: Sequential Baselines
-  * [1] Uniform Stack        : 64 -> 64 -> 64          (192 N | 9.7k Weights)
-  * [2] Hourglass Bottleneck : 64 -> 22 -> 64          (150 N | 4.3k Weights)
+- Sequential Baselines:
+  * [1] 2-Layer Stack      : 64 -> 64                  (128 N | 5.6k Weights)
+  * [2] 3-Layer Stack      : 64 -> 64 -> 64            (192 N | 9.7k Weights)
+                             with [B]: 64 -> 22 -> 64  (150 N | 4.3k Weights)
 
-- Pair B: 2-Layer Dual-Streams
-  * [3] Front Dual-Stream    : [64+64] -> 64           (192 N | 6.8k Weights)
-  * [4] Back Dual-Stream     : 64 -> [64+64]           (192 N | 9.7k Weights)
+- 2-Layer Dual-Streams:
+  * [3] Front Dual-Stream  : [64+64] -> 64             (192 N | 6.8k Weights)
+  * [4] Back Dual-Stream   : 64 -> [64+64]             (192 N | 9.7k Weights)
 
-- Pair C: 3-Layer Uniform Laterals
-  * [5] Front Lateral        : [64+64] -> 64 -> 64     (256 N | 10.9k Weights)
-  * [6] Back Lateral         : 64 -> 64 -> [64+64]     (256 N | 13.9k Weights)
+- 3-Layer Lateral Topologies:
+  * [5] Front Lateral      : [64+64] -> 64 -> 64       (256 N | 10.9k Weights)
+                             with [B]: [64+64]->22->64 (214 N | 5.5k Weights)
+  * [6] Mid Lateral        : 64 -> [64+64] -> 64       (256 N | 13.9k Weights)
+  * [7] Back Lateral       : 64 -> 64 -> [64+64]       (256 N | 13.9k Weights)
+                             with [B]: 64->22->[64+64] (214 N | 5.8k Weights)
+  * [8] Dual-Lat Sandwich  : [64+64] -> 64 -> [64+64]  (320 N | 15.1k Weights)
+                             with [B]: [64+64]->22->.. (278 N | 7.0k Weights)
 
-- Pair D: 3-Layer Bottleneck Laterals
-  * [7] Front Lat-Bottleneck : [64+64] -> 22 -> 64     (214 N | 5.5k Weights)
-  * [8] Back Lat-Bottleneck  : 64 -> 22 -> [64+64]     (214 N | 5.8k Weights)
-
-- Pair E: Dual-Lateral Sandwiches
-  * [9] Dual-Lat Sandwich    : [64+64] -> 64 -> [64+64] (320 N | 15.1k Weights)
-  * [0] Dual-Lat Bottleneck  : [64+64] -> 22 -> [64+64] (278 N | 7.0k Weights)
+- Bottleneck Toggle ([B]): Compresses the middle non-lateral layer (H2) of
+  presets [2], [5], [7], and [8] to STUDIO_BOTTLENECK_RATIO (35% width) to
+  test hourglass compression. Resets cleanly to off when switching presets.
 
 Coordinate Encoding (studio/encoding.py):
 - Raw coordinates alone struggle to draw crisp boundaries ("spectral bias"),
@@ -244,21 +252,24 @@ Coordinate Encoding (studio/encoding.py):
                 (ST1..CT4, 26 total inputs) so loops wrap seamlessly at t=0/1.
   * [RAW]     : Passes plain normalized coordinates (2 inputs X, Y for images;
                 3 inputs X, Y, T for GIFs), exposing how standard MLPs fit
-                smooth low-frequency shapes first.
+                smooth low-frequency shapes first—or how RAW SIREN resolves
+                fine detail directly via STUDIO_RAW_SIREN_OMEGA0.
 
 The 6-Function Activation Palette:
 - Every layer and lateral side-array can be switched live across:
-  * TANH : Smooth S-curve in [-1, 1] (paired with Xavier weight init).
-  * RELU : Zeroes negatives [0, inf) for sparse edge cuts (He weight init).
-  * LEAK : Leaky ReLU with 0.01x negative slope to prevent dead neurons.
-  * SIG  : Logistic curve in (0, 1) with overflow clamping.
+  * TANH : Smooth S-curve in [-1, 1] (Xavier init).
+  * RELU : Zeroes negatives [0, inf) for sparse edge cuts (He init).
+  * LEAK : Leaky ReLU with 0.01x negative slope to prevent dead neurons (He).
+  * SIG  : Logistic curve in (0, 1) with overflow clamping (Xavier init).
   * LIN  : Identity pass-through (pure linear / affine combination).
-  * SIN  : SIREN sinusoidal wave (sin(omega * x)) for smooth continuous detail.
+  * SIN  : SIREN sinusoidal wave (sin(omega * x)); automatically uses omega_0
+           (STUDIO_RAW_SIREN_OMEGA0) + siren_first weights on Layer 1 in [RAW]
+           mode, and omega = 1.0 elsewhere.
 
-3-Panel UI Layout (studio/workbench_ui.py, screen.py & gif_screen.py):
-- Left Top Card  : Active preset title, [FOURIER]/[RAW] tag, clickable layer
-                   badges ([H1:TANH 64N]) with blue focus ring, and macro
-                   telemetry (TOTAL: N NEURONS | W WEIGHTS).
+3-Panel UI Layout (studio/ui_layout.py, viewport.py & workbench_ui.py):
+- Left Top Card  : Active preset title, [FOURIER]/[RAW] and [BN] tags,
+                   clickable layer badges ([H1:TANH 64N], auto-stacking onto
+                   two lines on compact windows), and neuron/weight telemetry.
 - Left Panel     : Target image or GIF scaled to native aspect ratio inside a
                    square frame (crops raster pixels when zoomed), with live
                    mouse inspection crosshairs.
@@ -267,8 +278,8 @@ The 6-Function Activation Palette:
                    ZOOM depth, plus a trailing 1:1 pixel accuracy curve.
 - Right Panel    : Live generated neural approximation (re-evaluates zoomed
                    crops continuously at 256px density; cached when idle).
-- Footer Area    : Centered gold media status (plus GIF frame/time/speed/zoom)
-                   above the keyboard and mouse shortcut hints.
+- Footer Area    : Centered gold media status above a responsive two-row
+                   grouped keyboard and mouse shortcut guide.
 
 Launcher Controls:
 - [Up] / [Down]     : Move focus across menu entries.
@@ -276,8 +287,9 @@ Launcher Controls:
 - [Esc]             : Quit application from the menu.
 
 Shared Studio Controls:
-- [1-0]             : Select Hidden Archetype (1 through 9, and 0).
+- [1-8]             : Select Hidden Archetype (1 through 8).
 - [Tab]             : Toggle Coordinate Encoding ([FOURIER] <-> [RAW]).
+- [B]               : Toggle Bottleneck compression on models [2], [5], [7], [8].
 - [Left] / [Right]  : Move selection frame across layer badges.
 - [Up] / [Down]     : Cycle active layer's activation across the 6-item palette.
 - [I] / [Shift + I] : Cycle target images or GIFs forward / backward.
@@ -301,23 +313,26 @@ Additional GIF Controls:
 [6.0] BENCHMARK SUITE (benchmark/)
 -------------------------------------------------------------------------------
 Purpose        : Headless, zero-UI ablation runner for systematically testing
-                 how fast and accurately different models, layer widths,
-                 encodings, and activation combinations learn across images
-                 and GIFs.
+                 how fast and accurately different models, resolutions, layer
+                 widths, encodings, and activation combinations learn across
+                 images and GIFs.
 
 Modules        : - benchmark/bench_config.py : Standalone benchmark settings
-                   (target filters, model keys, encodings, hidden widths, step
-                   budget, early-stopping patience, checkpoints, and seed).
-                 - benchmark/tasks.py        : Loads targets via media_loader
-                   and expands requested model/activation combinations.
+                   (target filters, model keys, encodings, BENCH_RESOLUTIONS,
+                   hidden widths, step budget, early-stopping patience,
+                   checkpoints, leaderboard cap, and seed).
+                 - benchmark/tasks.py        : Loads targets across configured
+                   BENCH_RESOLUTIONS, sweeps uniform + bottlenecked variants
+                   (skipping non-bottleneck presets automatically), and
+                   deduplicates symmetric lateral pairs ([trunk+side]).
                  - benchmark/runner.py       : Runs seeded pure-NumPy training
-                   with noiseless validation (full-grid for images; strided
-                   validation + optional chunked full-grid final check for
-                   GIFs) and patience-based early stopping when accuracy stalls.
+                   matching studio RAW SIREN / per-layer init rules, with
+                   noiseless validation and patience-based early stopping.
                  - benchmark/storage.py      : Flushes fixed-width aligned rows
-                   to benchmark_results/results.csv after every run, skips
-                   completed keys on resume, and writes a ranked summary to
-                   benchmark_results/leaderboard.txt.
+                   (including grid, pixels, bn, and params_p_px) to
+                   benchmark_results/results.csv after every run, skips
+                   completed keys via header-driven lookup on resume, and
+                   writes a top-N ranked benchmark_results/leaderboard.txt.
                  - benchmark/run.py          : Double-click-ready launcher (or
                    run via `python -m benchmark.run` from the project root).
 
@@ -345,7 +360,7 @@ ProjectRoot/
 │
 ├── benchmark/                      # Headless Ablation & Leaderboard Suite
 │   ├── bench_config.py             # Sweep scope, budget & patience settings
-│   ├── tasks.py                    # Media target loading & task expansion
+│   ├── tasks.py                    # Multi-res loading & canonical task build
 │   ├── runner.py                   # Seeded training, validation & early stop
 │   ├── storage.py                  # Aligned CSV persistence & leaderboard.txt
 │   └── run.py                      # Double-click & CLI benchmark entry point
@@ -364,10 +379,12 @@ ProjectRoot/
 │   └── optimizers.py               # SGD, Adagrad, RMSprop & Adam optimizers
 │
 ├── studio/                         # Coordinate Media Workbench & Session Core
-│   ├── archetypes.py               # 10 topology presets & config builders
+│   ├── archetypes.py               # 8 topology presets & config builders
 │   ├── encoding.py                 # Raw, Fourier & periodic time encoder
 │   ├── media_loader.py             # Image/GIF loaders & procedural fallbacks
-│   ├── workbench_ui.py             # Reusable 3-panel layout, viewport & chart
+│   ├── viewport.py                 # Cursor-anchored pan/zoom & raster crop
+│   ├── ui_layout.py                # 3-panel layout bounds & worst-case fonts
+│   ├── workbench_ui.py             # Telemetry card, match chart & footer UI
 │   ├── core.py                     # ImageApproxSession training & zoom cache
 │   ├── gif_session.py              # GifApproxSession (x,y,t) & loop playback
 │   ├── screen.py                   # ImageApproxScreen controller (Screen API)
@@ -377,5 +394,3 @@ ProjectRoot/
     ├── graph_layout.py             # GraphTheme, font cache & layout geometry
     ├── graph_renderer.py           # Diverging RGB color map & column drawing
     └── network_graph.py            # NetworkGraph facade & SupportsActivations
-
-===============================================================================

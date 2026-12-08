@@ -44,19 +44,22 @@ class ImageApproxSession:
         self.learning_rate: float = float(config.STUDIO_LEARNING_RATE)
         self.lr_decay: float = float(config.STUDIO_LR_DECAY)
         self.fourier_freqs: int = max(1, int(config.STUDIO_FOURIER_FREQS))
+        self.raw_siren_omega0: float = float(config.STUDIO_RAW_SIREN_OMEGA0)
+        self.bottleneck_ratio: float = float(config.STUDIO_BOTTLENECK_RATIO)
+
+        self.use_fourier: bool = True
+        self.use_bottleneck: bool = False
+        self.paused: bool = False
+        self.selected_slot_idx: int = 0
+        self.archetype_idx: int = 0
+        self.image_idx: int = 0
 
         self.archetypes: Tuple[TopologyArchetype, ...] = build_archetypes(
-            self.hidden_neurons
+            self.hidden_neurons, self.use_bottleneck, self.bottleneck_ratio
         )
         self.images: List[Tuple[str, NDArray[np.uint8]]] = (
             load_image_targets(config.IMAGE_DIR, self.max_grid_size)
         )
-
-        self.archetype_idx: int = 0
-        self.image_idx: int = 0
-        self.use_fourier: bool = True
-        self.paused: bool = False
-        self.selected_slot_idx: int = 0
 
         self.slot_activations: List[str] = init_slot_activations(
             self.active_archetype
@@ -170,12 +173,16 @@ class ImageApproxSession:
 
     def select_archetype(self, index: int) -> None:
         """
-        Switches base hidden topology and restarts training.
+        Switches base hidden topology, clears bottleneck, and restarts.
         """
         if not 0 <= index < len(self.archetypes):
             return
         self.archetype_idx = index
         self.selected_slot_idx = 0
+        self.use_bottleneck = False
+        self.archetypes = build_archetypes(
+            self.hidden_neurons, self.use_bottleneck, self.bottleneck_ratio
+        )
         self.slot_activations = init_slot_activations(self.active_archetype)
         self.reset_training()
 
@@ -185,6 +192,20 @@ class ImageApproxSession:
         """
         self.use_fourier = not self.use_fourier
         self.reset_training()
+
+    def toggle_bottleneck(self) -> bool:
+        """
+        Toggles bottleneck compression and resets if active topology uses it.
+        """
+        self.use_bottleneck = not self.use_bottleneck
+        self.archetypes = build_archetypes(
+            self.hidden_neurons, self.use_bottleneck, self.bottleneck_ratio
+        )
+        if not self.active_archetype.bottleneck_indices:
+            return False
+
+        self.reset_training()
+        return True
 
     def select_image(self, delta: int) -> None:
         """
@@ -326,7 +347,11 @@ class ImageApproxSession:
         """
         in_size = max(2, self.features.shape[1])
         cfg = build_network_config(
-            self.active_archetype, self.slot_activations, in_size
+            self.active_archetype,
+            self.slot_activations,
+            in_size,
+            use_fourier=self.use_fourier,
+            raw_siren_omega0=self.raw_siren_omega0,
         )
         return NeuralNetwork.from_config(cfg)
 

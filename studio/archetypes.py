@@ -3,7 +3,7 @@ Hidden topology archetypes, activation palettes, and config builders.
 """
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 ACTIVATION_PALETTE: Tuple[str, ...] = (
     "tanh",
@@ -48,75 +48,76 @@ class TopologyArchetype:
     label: str
     layer_widths: Tuple[int, ...]
     lateral_indices: Tuple[int, ...]
+    bottleneck_indices: Tuple[int, ...]
 
 
-def build_archetypes(neurons: int) -> Tuple[TopologyArchetype, ...]:
+def build_archetypes(
+    neurons: int,
+    use_bottleneck: bool = False,
+    bottleneck_ratio: float = 0.35,
+) -> Tuple[TopologyArchetype, ...]:
     """
-    Generates the complete set of 10 structural hidden topologies.
+    Generates the complete set of 8 structural hidden topologies.
     """
     w = max(1, neurons)
-    bn = _compute_bottleneck_width(w)
+    bn = _compute_bottleneck_width(w, bottleneck_ratio) if use_bottleneck else w
 
     return (
         TopologyArchetype(
             key="1",
-            label="Uniform Stack",
-            layer_widths=(w, w, w),
+            label="2-Layer Stack",
+            layer_widths=(w, w),
             lateral_indices=(),
+            bottleneck_indices=(),
         ),
         TopologyArchetype(
             key="2",
-            label="Hourglass Bottleneck",
+            label="3-Layer Stack",
             layer_widths=(w, bn, w),
             lateral_indices=(),
+            bottleneck_indices=(1,),
         ),
         TopologyArchetype(
             key="3",
             label="Front Dual-Stream",
             layer_widths=(w, w),
             lateral_indices=(0,),
+            bottleneck_indices=(),
         ),
         TopologyArchetype(
             key="4",
             label="Back Dual-Stream",
             layer_widths=(w, w),
             lateral_indices=(1,),
+            bottleneck_indices=(),
         ),
         TopologyArchetype(
             key="5",
             label="Front Lateral",
-            layer_widths=(w, w, w),
+            layer_widths=(w, bn, w),
             lateral_indices=(0,),
+            bottleneck_indices=(1,),
         ),
         TopologyArchetype(
             key="6",
-            label="Back Lateral",
+            label="Mid Lateral",
             layer_widths=(w, w, w),
-            lateral_indices=(2,),
+            lateral_indices=(1,),
+            bottleneck_indices=(),
         ),
         TopologyArchetype(
             key="7",
-            label="Front Lat-Bottleneck",
+            label="Back Lateral",
             layer_widths=(w, bn, w),
-            lateral_indices=(0,),
+            lateral_indices=(2,),
+            bottleneck_indices=(1,),
         ),
         TopologyArchetype(
             key="8",
-            label="Back Lat-Bottleneck",
-            layer_widths=(w, bn, w),
-            lateral_indices=(2,),
-        ),
-        TopologyArchetype(
-            key="9",
             label="Dual-Lat Sandwich",
-            layer_widths=(w, w, w),
-            lateral_indices=(0, 2),
-        ),
-        TopologyArchetype(
-            key="0",
-            label="Dual-Lat Bottleneck",
             layer_widths=(w, bn, w),
             lateral_indices=(0, 2),
+            bottleneck_indices=(1,),
         ),
     )
 
@@ -179,29 +180,44 @@ def build_network_config(
     archetype: TopologyArchetype,
     slot_activations: Sequence[str],
     in_size: int,
+    use_fourier: bool = True,
+    raw_siren_omega0: float = 30.0,
 ) -> Dict[str, Any]:
     """
     Compiles a NeuralNetwork config dictionary for the active archetype.
     """
     h_acts: List[str] = []
+    h_inits: List[str] = []
+    act_kwargs: List[Optional[Dict[str, Any]]] = []
     lat_spec: Dict[int, Dict[str, Any]] = {}
     slot_ptr = 0
 
     for l_idx in range(len(archetype.layer_widths)):
+        is_first = l_idx == 0
         trunk_act = slot_activations[slot_ptr]
-        h_acts.append(trunk_act)
         slot_ptr += 1
+
+        t_init, t_kw = _resolve_layer_init_and_kwargs(
+            trunk_act, is_first, use_fourier, raw_siren_omega0
+        )
+        h_acts.append(trunk_act)
+        h_inits.append(t_init)
+        act_kwargs.append(t_kw)
 
         if l_idx in archetype.lateral_indices:
             side_act = slot_activations[slot_ptr]
             slot_ptr += 1
+            s_init, s_kw = _resolve_layer_init_and_kwargs(
+                side_act, is_first, use_fourier, raw_siren_omega0
+            )
             lat_spec[l_idx] = {
                 "activation": side_act,
-                "weight_init": _INIT_MAP.get(side_act, "he"),
-                "trunk_init": _INIT_MAP.get(trunk_act, "xavier"),
+                "weight_init": s_init,
+                "trunk_init": t_init,
+                "trunk_kwargs": t_kw,
+                "side_kwargs": s_kw,
             }
 
-    first_act = h_acts[0] if h_acts else "tanh"
     return {
         "input_size": in_size,
         "output_size": 3,
@@ -209,13 +225,30 @@ def build_network_config(
         "neurons": list(archetype.layer_widths),
         "hidden_activation": h_acts,
         "output_activation": "sigmoid",
-        "weight_init": _INIT_MAP.get(first_act, "xavier"),
+        "weight_init": h_inits,
+        "output_weight_init": "xavier",
+        "activation_kwargs": act_kwargs,
         "lateral_spec": lat_spec,
     }
 
 
-def _compute_bottleneck_width(width: int) -> int:
+def _resolve_layer_init_and_kwargs(
+    act_name: str,
+    is_first_layer: bool,
+    use_fourier: bool,
+    raw_siren_omega0: float,
+) -> Tuple[str, Optional[Dict[str, Any]]]:
     """
-    Computes 35% compressed bottleneck width bounded by minimum 2 neurons.
+    Selects weight initializer and optional kwargs for one layer slot.
     """
-    return max(2, int(round(width * 0.35)))
+    key = act_name.lower()
+    if is_first_layer and not use_fourier and key in ("sine", "sin"):
+        return "siren_first", {"omega": float(raw_siren_omega0)}
+    return _INIT_MAP.get(key, "xavier"), None
+
+
+def _compute_bottleneck_width(width: int, ratio: float) -> int:
+    """
+    Computes compressed bottleneck width bounded by minimum 2 neurons.
+    """
+    return max(2, int(round(width * ratio)))

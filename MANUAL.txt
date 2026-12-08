@@ -54,6 +54,19 @@ STUDIO_FOURIER_FREQS          : Number of sine and cosine wave frequency bands
                                 Higher counts help resolve fine sharp edges.
                                 Metric: Frequency count (int).
 
+STUDIO_RAW_SIREN_OMEGA0       : Wave frequency multiplier applied exclusively
+                                to Layer 1 sine (SIREN) activations when using
+                                RAW coordinates (does not affect Fourier mode).
+                                Lets RAW SIREN resolve crisp edges directly
+                                without pre-expanded Fourier waves.
+                                Metric: Frequency multiplier (float).
+
+STUDIO_BOTTLENECK_RATIO       : Width compression factor applied to middle
+                                non-lateral layers (H2) when [B] Bottleneck
+                                mode is toggled on (e.g. 0.35 shrinks a
+                                64-neuron layer down to 22 neurons).
+                                Metric: Ratio [0.0 - 1.0] (float).
+
 STUDIO_CHART_MIN_PCT          : Starting lower-bound percentage floor for the
                                 accuracy history curve (e.g. 70.0 displays the
                                 [70-100]% range before zooming in or out).
@@ -69,9 +82,10 @@ IMAGE_GRID_SIZE               : Maximum pixel edge length (longest side) that
                                 Metric: Pixels (int).
 
 IMAGE_HIDDEN_NEURONS          : Base neuron width for hidden layers across all
-                                Image mode presets (bottleneck presets compress
-                                the middle layer to 35% of this value; lateral
-                                presets run a parallel branch of this width).
+                                Image mode presets (toggling [B] bottleneck
+                                compresses H2 by STUDIO_BOTTLENECK_RATIO;
+                                lateral presets run a parallel branch of this
+                                width).
                                 Metric: Neuron count (int).
 
 IMAGE_BATCH_SIZE              : Number of random image pixels sampled together
@@ -216,27 +230,34 @@ BENCH_MODE                    : Selects which media type the headless benchmark
                                 Metric: Mode string (str).
 
 BENCH_TARGETS                 : Optional tuple of specific filenames to test
-                                (e.g. ("illumonkey.jpg",)). Set to None to test
+                                (e.g. ("seychelles.jpg",)). Set to None to test
                                 every file in the active media folder(s).
                                 Metric: Filename filter tuple or None.
 
-BENCH_MODELS                  : Optional tuple of preset keys ("1" through "0")
+BENCH_MODELS                  : Optional tuple of preset keys ("1" through "8")
                                 to test (e.g. ("1", "2")). Set to None to sweep
-                                all 10 hidden architectures.
+                                all 8 hidden architectures (plus bottlenecked
+                                variants where supported).
                                 Metric: Model key tuple or None.
 
 BENCH_ENCODINGS               : Coordinate encoding modes to benchmark, such as
                                 ("fourier",), ("raw",), or ("fourier", "raw").
                                 Metric: Encoding tuple (Tuple[str, ...]).
 
+BENCH_RESOLUTIONS             : Target grid edge lengths (longest side) swept
+                                during benchmarking independently of config.py
+                                (e.g. (64, 96, 144)).
+                                Metric: Pixel sizes (Tuple[int, ...]).
+
 BENCH_HIDDEN_NEURONS          : Base hidden layer widths to benchmark (e.g.
-                                (64,) or (64, 96, 128)). Stored in the resume
+                                (64,) or (32, 64, 96)). Stored in the resume
                                 key so multiple sizes coexist in results.csv.
                                 Metric: Neuron widths (Tuple[int, ...]).
 
 BENCH_ACTIVATIONS             : Activation functions combined across every slot
                                 of each tested model (defaults to all 6 in
-                                ACTIVATION_PALETTE; shrink to limit combos).
+                                ACTIVATION_PALETTE; remove "linear" for faster
+                                bulk sweeps).
                                 Metric: Activation names (Tuple[str, ...]).
 
 
@@ -279,6 +300,12 @@ BENCH_GIF_FULL_EVAL           : When True, evaluates exact MSE across every fram
 BENCH_SEED                    : Fixed random seed applied at the start of every
                                 individual run for reproducible comparisons.
                                 Metric: Seed integer (int).
+
+BENCH_LEADERBOARD_TOP_N       : Maximum number of top-ranked runs per group
+                                written into leaderboard.txt (e.g. 15), or None
+                                to include all runs. results.csv always logs
+                                every completed run.
+                                Metric: Row cap integer or None.
 
 BENCH_RESULTS_DIR             : Output folder where aligned results.csv and
                                 ranked leaderboard.txt reports are written.

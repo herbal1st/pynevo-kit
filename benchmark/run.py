@@ -30,11 +30,13 @@ def main() -> None:
     out_dir = Path(bench_config.BENCH_RESULTS_DIR)
     csv_path = out_dir / "results.csv"
     report_path = out_dir / "leaderboard.txt"
+    top_n = bench_config.BENCH_LEADERBOARD_TOP_N
 
     print("PyNevo Kit - Headless Benchmark Suite")
     print(
         f"Mode: {bench_config.BENCH_MODE} | "
         f"Models: {bench_config.BENCH_MODELS or 'ALL'} | "
+        f"Resolutions: {bench_config.BENCH_RESOLUTIONS} | "
         f"Encodings: {bench_config.BENCH_ENCODINGS} | "
         f"Widths: {bench_config.BENCH_HIDDEN_NEURONS}"
     )
@@ -46,7 +48,9 @@ def main() -> None:
     )
 
     targets = load_benchmark_targets(
-        bench_config.BENCH_MODE, bench_config.BENCH_TARGETS
+        bench_config.BENCH_MODE,
+        bench_config.BENCH_TARGETS,
+        bench_config.BENCH_RESOLUTIONS,
     )
     if not targets:
         print("No matching targets found.")
@@ -70,7 +74,7 @@ def main() -> None:
         f"Pending: {len(pending)}"
     )
     if not pending:
-        write_leaderboard(csv_path, report_path)
+        write_leaderboard(csv_path, report_path, top_n=top_n)
         print("All configured benchmark tasks are already completed.")
         return
 
@@ -81,9 +85,11 @@ def main() -> None:
             append_result_row(
                 csv_path, result, bench_config.BENCH_CHECKPOINTS
             )
+            bn_tag = " [BN]" if result.use_bottleneck else ""
             print(
-                f"[{idx}/{total_pending}] {result.target_name} | "
-                f"M{result.model_key} {result.encoding} "
+                f"[{idx}/{total_pending}] {result.target_name} "
+                f"({result.grid_size}px) | "
+                f"M{result.model_key}{bn_tag} {result.encoding} "
                 f"{result.hidden_neurons}N | {result.activations} -> "
                 f"best {result.best_match:.2f}% @ {result.best_step} | "
                 f"stop {result.stopped_step} ({result.stop_reason}) | "
@@ -92,7 +98,7 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\nBenchmark interrupted. Progress saved.")
     finally:
-        write_leaderboard(csv_path, report_path)
+        write_leaderboard(csv_path, report_path, top_n=top_n)
         print(f"Results CSV : {csv_path}")
         print(f"Leaderboard : {report_path}")
 

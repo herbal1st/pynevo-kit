@@ -2,7 +2,7 @@
 Composite multi-branch neural network layer blocks.
 """
 
-from typing import Optional
+from typing import Any, Dict, Optional
 
 import numpy as np
 from numpy.typing import DTypeLike
@@ -28,6 +28,8 @@ class LateralDenseBlock:
         side_activation: str = "relu",
         trunk_init: str = "xavier",
         side_init: str = "he",
+        trunk_kwargs: Optional[Dict[str, Any]] = None,
+        side_kwargs: Optional[Dict[str, Any]] = None,
         weight_scale: float = 0.01,
         weight_l1: float = 0.0,
         weight_l2: float = 0.0,
@@ -62,10 +64,10 @@ class LateralDenseBlock:
             dtype=dtype,
         )
         self.trunk_act: ActivationComponent = create_activation(
-            trunk_activation
+            trunk_activation, trunk_kwargs
         )
         self.side_act: ActivationComponent = create_activation(
-            side_activation
+            side_activation, side_kwargs
         )
 
         self.trunk_output: Optional[FloatArray] = None

@@ -54,14 +54,20 @@ class NeuralNetwork:
         hidden_activation: Union[str, Sequence[str]] = "relu",
         output_activation: str = "linear",
         dropout_rate: Union[float, Sequence[float]] = 0.0,
-        weight_init: str = "normal",
+        weight_init: Union[str, Sequence[str]] = "normal",
+        output_weight_init: str = "xavier",
         weight_scale: float = 0.01,
         weight_l1: float = 0.0,
         weight_l2: float = 0.0,
         bias_l1: float = 0.0,
         bias_l2: float = 0.0,
         dtype: DTypeLike = np.float32,
-        activation_kwargs: Optional[Dict[str, Any]] = None,
+        activation_kwargs: Optional[
+            Union[
+                Dict[str, Any],
+                Sequence[Optional[Dict[str, Any]]],
+            ]
+        ] = None,
         lateral_spec: Optional[Dict[int, Dict[str, Any]]] = None,
     ) -> None:
         """
@@ -81,7 +87,12 @@ class NeuralNetwork:
         acts = _resolve_sequence(
             hidden_activation, hidden_count, "hidden_activation"
         )
+        inits = _resolve_sequence(weight_init, hidden_count, "weight_init")
         drops = _resolve_sequence(dropout_rate, hidden_count, "dropout_rate")
+        act_kwargs_list: List[Optional[Dict[str, Any]]] = _resolve_sequence(
+            activation_kwargs, hidden_count, "activation_kwargs"
+        )
+        saved_kwargs = [dict(k) if k else None for k in act_kwargs_list]
         lat_specs = {int(k): v for k, v in (lateral_spec or {}).items()}
 
         self.config: Dict[str, Any] = {
@@ -92,14 +103,15 @@ class NeuralNetwork:
             "hidden_activation": [str(a) for a in acts],
             "output_activation": str(output_activation),
             "dropout_rate": [float(d) for d in drops],
-            "weight_init": str(weight_init),
+            "weight_init": [str(w) for w in inits],
+            "output_weight_init": str(output_weight_init),
             "weight_scale": float(weight_scale),
             "weight_l1": float(weight_l1),
             "weight_l2": float(weight_l2),
             "bias_l1": float(bias_l1),
             "bias_l2": float(bias_l2),
             "dtype": np.dtype(dtype).name,
-            "activation_kwargs": dict(activation_kwargs or {}),
+            "activation_kwargs": saved_kwargs,
             "lateral_spec": lat_specs,
         }
 
@@ -108,14 +120,17 @@ class NeuralNetwork:
         self.last_inputs: Optional[FloatArray] = None
 
         prev_size = input_size
-        for idx, (width, act_name, drop) in enumerate(
-            zip(widths, acts, drops)
+        zip_args = zip(widths, acts, inits, drops, act_kwargs_list)
+        for idx, (width, act_name, init_name, drop, kw_dict) in enumerate(
+            zip_args
         ):
             if idx in lat_specs:
                 spec = lat_specs[idx]
-                trunk_init = spec.get("trunk_init", weight_init)
+                trunk_init = spec.get("trunk_init", init_name)
                 side_init = spec.get("weight_init", "he")
                 side_act = spec.get("activation", "relu")
+                trunk_kw = spec.get("trunk_kwargs", kw_dict)
+                side_kw = spec.get("side_kwargs")
                 lat_block = LateralDenseBlock(
                     prev_size,
                     width,
@@ -123,6 +138,8 @@ class NeuralNetwork:
                     side_activation=side_act,
                     trunk_init=trunk_init,
                     side_init=side_init,
+                    trunk_kwargs=trunk_kw,
+                    side_kwargs=side_kw,
                     weight_scale=weight_scale,
                     weight_l1=weight_l1,
                     weight_l2=weight_l2,
@@ -137,7 +154,7 @@ class NeuralNetwork:
                 dense = NeuralDenseLayer(
                     prev_size,
                     width,
-                    weight_init=weight_init,
+                    weight_init=init_name,
                     weight_scale=weight_scale,
                     weight_l1=weight_l1,
                     weight_l2=weight_l2,
@@ -147,9 +164,7 @@ class NeuralNetwork:
                 )
                 self.stack.append(dense)
                 self.trainable_layers.append(dense)
-                self.stack.append(
-                    create_activation(act_name, activation_kwargs)
-                )
+                self.stack.append(create_activation(act_name, kw_dict))
 
             if drop > 0.0:
                 self.stack.append(LayerDropout(drop))
@@ -158,7 +173,7 @@ class NeuralNetwork:
         out_dense = NeuralDenseLayer(
             prev_size,
             output_size,
-            weight_init=weight_init,
+            weight_init=output_weight_init,
             weight_scale=weight_scale,
             weight_l1=weight_l1,
             weight_l2=weight_l2,
@@ -170,7 +185,7 @@ class NeuralNetwork:
         self.trainable_layers.append(out_dense)
 
         self.output_activation: ActivationComponent = create_activation(
-            output_activation, activation_kwargs
+            output_activation
         )
         self.stack.append(self.output_activation)
 

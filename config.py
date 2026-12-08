@@ -14,6 +14,8 @@ STUDIO_STEPS_PER_FRAME: int = 8  # steps
 STUDIO_LEARNING_RATE: float = 0.01  # rate
 STUDIO_LR_DECAY: float = 0.0002  # decay
 STUDIO_FOURIER_FREQS: int = 4  # count
+STUDIO_RAW_SIREN_OMEGA0: float = 30.0  # frequency
+STUDIO_BOTTLENECK_RATIO: float = 0.35  # ratio
 STUDIO_CHART_MIN_PCT: float = 70.0  # percent
 
 # ------ Image Approximation Settings ------

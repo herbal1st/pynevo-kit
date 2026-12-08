@@ -4,7 +4,7 @@ Headless neural network training loop with deterministic validation.
 
 from dataclasses import dataclass
 import time
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 
 import numpy as np
 
@@ -34,13 +34,17 @@ class BenchmarkResult:
 
     target_name: str
     mode: str
+    grid_size: int
+    pixels: int
     encoding: str
     hidden_neurons: int
     model_key: str
+    use_bottleneck: bool
     model_label: str
     activations: str
     total_neurons: int
     total_weights: int
+    params_p_px: float
     seed: int
     best_match: float
     best_step: int
@@ -59,7 +63,7 @@ def run_benchmark_task(task: BenchmarkTask) -> BenchmarkResult:
     use_fourier = task.encoding == "fourier"
     target = task.target
 
-    spatial_feats, spatial_labels = build_coordinate_features(
+    spatial_feats, _ = build_coordinate_features(
         target.grid_w,
         target.grid_h,
         use_fourier,
@@ -79,7 +83,11 @@ def run_benchmark_task(task: BenchmarkTask) -> BenchmarkResult:
         val_y = target.frames_flat[0]
 
     cfg = build_network_config(
-        task.archetype, list(task.slot_activations), in_size
+        task.archetype,
+        list(task.slot_activations),
+        in_size,
+        use_fourier=use_fourier,
+        raw_siren_omega0=config.STUDIO_RAW_SIREN_OMEGA0,
     )
     network = NeuralNetwork.from_config(cfg)
     loss_fn = LossMeanSquaredError()
@@ -95,6 +103,8 @@ def run_benchmark_task(task: BenchmarkTask) -> BenchmarkResult:
         layer.weights.size + layer.biases.size
         for layer in network.trainable_layers
     )
+    pixels = target.pixels
+    params_p_px = float(total_weights) / float(max(1, pixels))
 
     max_steps = max(1, bench_config.BENCH_MAX_STEPS)
     eval_every = max(1, bench_config.BENCH_EVAL_EVERY)
@@ -175,13 +185,17 @@ def run_benchmark_task(task: BenchmarkTask) -> BenchmarkResult:
     return BenchmarkResult(
         target_name=target.name,
         mode=target.mode,
+        grid_size=target.grid_size,
+        pixels=pixels,
         encoding=task.encoding,
         hidden_neurons=task.hidden_neurons,
         model_key=task.archetype.key,
+        use_bottleneck=task.use_bottleneck,
         model_label=task.archetype.label,
         activations=task.activation_key,
         total_neurons=total_neurons,
         total_weights=total_weights,
+        params_p_px=params_p_px,
         seed=task.seed,
         best_match=best_match,
         best_step=best_step,
