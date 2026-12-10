@@ -133,6 +133,48 @@ GIF_DIR                       : Relative folder path scanned for animated .gif
                                 Metric: Folder path string (str).
 
 
+[4D HYPERSHAPES SETTINGS]
+-------------------------------------------------------------------------------
+HYPER_GRID_RES                : Number of evaluation samples along each of the
+                                three spatial axes (X, Y, Z) for rendering the
+                                4D shape. Automatically aligns its outer bounds
+                                so edges land cleanly on grid ticks.
+                                Metric: Voxels per axis (int).
+
+HYPER_W_RES                   : Number of evaluation slices along the 4th
+                                dimension (W). Matching HYPER_GRID_RES gives
+                                uniform dot spacing across all 4D angles.
+                                Metric: Slice count (int).
+
+HYPER_HIDDEN_NEURONS          : Base neuron width for hidden layers across all
+                                8 presets in 4D Hypershapes mode (toggling [B]
+                                bottleneck compresses H2 by
+                                STUDIO_BOTTLENECK_RATIO).
+                                Metric: Neuron count (int).
+
+HYPER_BATCH_SIZE              : Number of random 4D (x, y, z, w) points sampled
+                                per learning step (split evenly between global
+                                space and the inner Tesseract region).
+                                Metric: Sample count (int).
+
+HYPER_POINT_RADIUS            : Display dot radius in pixels for the 4D point
+                                cloud. Value 1 uses a fast vectorized 2x2 pixel
+                                blit; 2 or higher draws round circles.
+                                Metric: Pixels (int).
+
+HYPER_SURFACE_THRESHOLD       : Maximum distance from the exact wireframe edge
+                                (sdf = 0) for a grid point to be drawn. Smaller
+                                values give single-line struts; larger values
+                                show a thicker volumetric cloud.
+                                Metric: Distance threshold (float).
+
+HYPER_MIN_POINTS              : Minimum number of closest-to-surface points
+                                shown on the prediction panel early in training
+                                before enough points cross the threshold. Set
+                                to 0 to disable the adaptive cloud floor.
+                                Metric: Point count (int).
+
+
 [NETWORK GRAPH LAYOUT & TOGGLES]
 -------------------------------------------------------------------------------
 GRAPH_SPACING                 : Outer pixel padding inside the graph frame and

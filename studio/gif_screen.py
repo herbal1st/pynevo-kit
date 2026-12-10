@@ -70,6 +70,7 @@ class GifApproxScreen:
         self._pred_dirty: bool = True
         self._was_zoomed: bool = False
         self._last_target_frame_idx: int = -1
+        self._fps: float = 0.0
 
         g_rect = self.layout.graph_rect
         self.graph: NetworkGraph = NetworkGraph(
@@ -127,6 +128,14 @@ class GifApproxScreen:
         """
         Advances GIF playback, training step, and active display surfaces.
         """
+        if dt > 0.0:
+            inst_fps = 1.0 / dt
+            self._fps = (
+                inst_fps
+                if self._fps <= 0.0
+                else (0.90 * self._fps + 0.10 * inst_fps)
+            )
+
         self.session.advance_playback(dt)
         self.session.step_batch()
 
@@ -214,6 +223,7 @@ class GifApproxScreen:
             _GIF_HINTS,
             self.fonts.media_font,
             self.fonts.hint_font,
+            fps=self._fps,
         )
 
     def _handle_mouse_wheel(self, delta_y: int) -> None:

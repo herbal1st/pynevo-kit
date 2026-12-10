@@ -68,6 +68,7 @@ class ImageApproxScreen:
         self._target_dirty: bool = True
         self._pred_dirty: bool = True
         self._was_zoomed: bool = False
+        self._fps: float = 0.0
 
         g_rect = self.layout.graph_rect
         self.graph: NetworkGraph = NetworkGraph(
@@ -125,7 +126,14 @@ class ImageApproxScreen:
         """
         Advances training step and updates scaled target/prediction views.
         """
-        _ = dt
+        if dt > 0.0:
+            inst_fps = 1.0 / dt
+            self._fps = (
+                inst_fps
+                if self._fps <= 0.0
+                else (0.90 * self._fps + 0.10 * inst_fps)
+            )
+
         self.session.step_batch()
 
         if self._target_dirty:
@@ -206,6 +214,7 @@ class ImageApproxScreen:
             _IMAGE_HINTS,
             self.fonts.media_font,
             self.fonts.hint_font,
+            fps=self._fps,
         )
 
     def _handle_mouse_wheel(self, delta_y: int) -> None:

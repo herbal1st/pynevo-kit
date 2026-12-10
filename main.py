@@ -6,6 +6,7 @@ import os
 
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 
+from hypershapes.screen import HyperShapeScreen
 from launcher.app_runner import LauncherApp
 from launcher.contracts import MenuItem
 from studio.gif_screen import GifApproxScreen
@@ -41,6 +42,15 @@ def main() -> None:
             badge="GIF",
             enabled=gif_supported,
             caption="PyNevo Kit - GIF Approximation",
+        ),
+        MenuItem(
+            title="4D Hypershapes",
+            subtitle=(
+                "Train MLPs on (x, y, z, w) coordinates to sculpt 4D shapes"
+            ),
+            factory=HyperShapeScreen,
+            badge="4D",
+            caption="PyNevo Kit - 4D Hypershapes",
         ),
     ]
     app = LauncherApp(items)

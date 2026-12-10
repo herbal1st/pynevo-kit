@@ -182,6 +182,8 @@ def build_network_config(
     in_size: int,
     use_fourier: bool = True,
     raw_siren_omega0: float = 30.0,
+    output_size: int = 3,
+    output_activation: str = "sigmoid",
 ) -> Dict[str, Any]:
     """
     Compiles a NeuralNetwork config dictionary for the active archetype.
@@ -220,11 +222,11 @@ def build_network_config(
 
     return {
         "input_size": in_size,
-        "output_size": 3,
+        "output_size": output_size,
         "hidden_layers": len(archetype.layer_widths),
         "neurons": list(archetype.layer_widths),
         "hidden_activation": h_acts,
-        "output_activation": "sigmoid",
+        "output_activation": output_activation,
         "weight_init": h_inits,
         "output_weight_init": "xavier",
         "activation_kwargs": act_kwargs,

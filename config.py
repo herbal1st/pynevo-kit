@@ -32,6 +32,15 @@ GIF_MAX_FRAMES: int = 50  # frames
 GIF_TIME_FREQS: int = 4  # count
 GIF_DIR: str = "media/gifs"  # folder
 
+# ------ 4D Hypershapes Settings ------
+HYPER_GRID_RES: int = 14  # voxels
+HYPER_W_RES: int = 14  # slices
+HYPER_HIDDEN_NEURONS: int = 64  # neurons
+HYPER_BATCH_SIZE: int = 512  # samples
+HYPER_POINT_RADIUS: int = 1  # pixels
+HYPER_SURFACE_THRESHOLD: float = 0.09  # distance
+HYPER_MIN_POINTS: int = 200  # points
+
 # ------ Network Graph Layout & Toggles ------
 GRAPH_SPACING: int = 6  # pixels
 GRAPH_TEXT_SCALE: float = 1.25  # ratio

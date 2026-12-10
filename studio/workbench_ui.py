@@ -2,7 +2,7 @@
 Workbench telemetry card, match chart, and footer rendering widgets.
 """
 
-from typing import List, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import pygame
 
@@ -192,9 +192,10 @@ def draw_footer(
     hint_rows: Tuple[str, str],
     media_font: pygame.font.Font,
     hint_font: pygame.font.Font,
+    fps: Optional[float] = None,
 ) -> None:
     """
-    Renders centered active media label and two-row shortcut guide.
+    Renders centered media label, two-row guide, and optional FPS readout.
     """
     media_surf = media_font.render(media_label, True, config.COLOR_LABEL)
     media_rect = media_surf.get_rect(center=(width // 2, height - 76))
@@ -207,6 +208,13 @@ def draw_footer(
     row2_surf = hint_font.render(hint_rows[1], True, (170, 170, 185))
     row2_rect = row2_surf.get_rect(center=(width // 2, height - 22))
     surface.blit(row2_surf, row2_rect)
+
+    if fps is not None and fps > 0.0:
+        fps_surf = hint_font.render(
+            f"FPS: {int(round(fps))}", True, (140, 145, 160)
+        )
+        fps_rect = fps_surf.get_rect(bottomright=(width - 20, height - 14))
+        surface.blit(fps_surf, fps_rect)
 
 
 def _format_act_short(name: str) -> str:

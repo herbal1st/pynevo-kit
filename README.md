@@ -37,15 +37,15 @@ Key Architectural Pillars:
 - Dict-Driven Assembly & Pure-NumPy Persistence: Networks can be built from
   plain Python dictionaries (from_config() / to_config()) without extra YAML
   or TOML dependencies, and saved or restored via self-contained .npz files.
-- Interactive Topology Workbench: Both the 2D Image and Spatiotemporal GIF
-  workbenches act as live visual labs. They pair 8 structural wiring presets
-  and a live [B] bottleneck compression toggle with switchable coordinate
-  encodings (Raw vs. Fourier) and per-layer activation toggling across a
-  6-function mathematical palette (including RAW and Fourier SIREN).
-- Infinite-Resolution Spatial Zoom: Scrolling over either media panel zooms
-  into the cursor—showing blocky pixels on the original raster image/GIF while
+- Interactive Topology Workbenches: The 2D Image, Spatiotemporal GIF, and 4D
+  Hypershapes workbenches act as live visual labs. They pair 8 structural
+  wiring presets and a live [B] bottleneck compression toggle with switchable
+  coordinate encodings (Raw vs. Fourier) and per-layer activation toggling
+  across a 6-function mathematical palette (including RAW and Fourier SIREN).
+- Infinite-Resolution Spatial Zoom: Scrolling over either media panel in Image
+  or GIF mode zooms into the cursor—showing blocky pixels on the target while
   re-evaluating the neural network continuously at 256px resolution on the
-  right to reveal smooth, vector-like curves.
+  right. In 4D Hypershapes, scrolling zooms the 4D point cloud into the cursor.
 - Dual-Scale Diagnostic Telemetry: Tracks both representation capacity (total
   neuron count) and computational size (trainable weights and biases) live,
   making structural tradeoffs immediately visible.
@@ -57,7 +57,7 @@ Key Architectural Pillars:
 - Dynamic Geometry & Responsive Typography: Graph column widths and bar heights
   scale automatically to layer counts and bottlenecks, while workbench cards
   and two-row footer hints pre-fit their fonts to window dimensions (falling
-  back to two-line layer badges on smaller screens).
+  back to two-line layer badges on smaller screens) with a live FPS readout.
 - Oscilloscope Telemetry Chart: The match monitor plots training progress on a
   scrolling 1:1 pixel-per-frame curve anchored at 100% with smooth logarithmic
   zooming and zero aliasing jitter.
@@ -192,7 +192,7 @@ Column Renderer: Managed in visualization/graph_renderer.py
                    scale cleanly with row height via row_gap_ratio.
 
 
-[5.0] LAUNCHER MENU & STUDIO WORKBENCH (launcher/, studio/ & main.py)
+[5.0] LAUNCHER MENU & STUDIO WORKBENCH (launcher/, studio/, hypershapes/)
 -------------------------------------------------------------------------------
 Launcher Menu  : Managed in launcher/ (contracts.py, menu_screen.py,
                  app_runner.py) and bootstrapped from main.py.
@@ -201,6 +201,8 @@ Launcher Menu  : Managed in launcher/ (contracts.py, menu_screen.py,
                    * GIF Approximation [GIF]  : Spatiotemporal looping GIFs
                      (requires pygame-ce >= 2.5.2; automatically disables with
                      a clear notice if legacy pygame is detected).
+                   * 4D Hypershapes [4D]      : 4D Signed Distance Field (SDF)
+                     wireframe sculpting on (x, y, z, w) coordinates.
                  - Navigation: Use [Up]/[Down] + [Enter] (or hover + click a
                    card) to open a workbench. Pressing [Esc] inside a mode pops
                    back to the main menu and frees its state; pressing [Esc] on
@@ -216,10 +218,19 @@ Workbench Idea : - Image Mode (studio/core.py, studio/screen.py):
                    frames at once, while display playback advances continuous
                    loop time t so the network smoothly interpolates even
                    between discrete frames in slow motion.
+                 - 4D Hypershapes (hypershapes/):
+                   Trains an MLP to learn a 4D Signed Distance Field
+                   (x, y, z, w) -> distance for a Tesseract edge-frame (32
+                   edges and 16 vertices, with no flat faces). Both ground-
+                   truth and predicted 4D fields are rotated in 4D (XW/YW) and
+                   projected 4D -> 3D -> 2D as a depth-shaded point cloud,
+                   using HYPER_MIN_POINTS to show early-stage points swarming
+                   onto the edges before locking into crisp struts.
 
 The 8 Hidden Archetypes ([1-8]) & [B] Bottleneck Toggle:
 Managed in studio/archetypes.py. Counts below show default Image Fourier-4 mode
-(18 inputs, 64 neurons; GIF mode defaults to 96 neurons and 26 inputs):
+(18 inputs, 64 neurons; GIF mode defaults to 96 neurons and 26 inputs; 4D mode
+uses 64 neurons and 4 raw or 36 Fourier inputs):
 
 - Sequential Baselines:
   * [1] 2-Layer Stack      : 64 -> 64                  (128 N | 5.6k Weights)
@@ -243,17 +254,15 @@ Managed in studio/archetypes.py. Counts below show default Image Fourier-4 mode
   presets [2], [5], [7], and [8] to STUDIO_BOTTLENECK_RATIO (35% width) to
   test hourglass compression. Resets cleanly to off when switching presets.
 
-Coordinate Encoding (studio/encoding.py):
+Coordinate Encoding (studio/encoding.py & hypershapes/encoding4d.py):
 - Raw coordinates alone struggle to draw crisp boundaries ("spectral bias"),
   so press [Tab] at any time to compare both modes:
-  * [FOURIER] : Expands (x, y) into multi-frequency sine and cosine waves
-                (18 inputs at 4 spatial bands) so networks resolve sharp edges.
-                In GIF mode, time t also maps onto periodic unit-circle waves
-                (ST1..CT4, 26 total inputs) so loops wrap seamlessly at t=0/1.
+  * [FOURIER] : Expands spatial/time coordinates into multi-frequency sine and
+                cosine waves (18 inputs for images, 26 for GIFs with periodic
+                time ST1..CT4, 36 for 4D shapes) so networks learn sharp edges.
   * [RAW]     : Passes plain normalized coordinates (2 inputs X, Y for images;
-                3 inputs X, Y, T for GIFs), exposing how standard MLPs fit
-                smooth low-frequency shapes first—or how RAW SIREN resolves
-                fine detail directly via STUDIO_RAW_SIREN_OMEGA0.
+                3 inputs X, Y, T for GIFs; 4 inputs X, Y, Z, W for 4D), showing
+                spectral bias—or how RAW SIREN fits detail via omega_0.
 
 The 6-Function Activation Palette:
 - Every layer and lateral side-array can be switched live across:
@@ -270,16 +279,13 @@ The 6-Function Activation Palette:
 - Left Top Card  : Active preset title, [FOURIER]/[RAW] and [BN] tags,
                    clickable layer badges ([H1:TANH 64N], auto-stacking onto
                    two lines on compact windows), and neuron/weight telemetry.
-- Left Panel     : Target image or GIF scaled to native aspect ratio inside a
-                   square frame (crops raster pixels when zoomed), with live
-                   mouse inspection crosshairs.
-- Center Panel   : Live NetworkGraph animating pixel (0, 0) or hovered pixel.
+- Left Panel     : Target image, GIF frame, or ground-truth 4D SDF cloud.
+- Center Panel   : Live NetworkGraph animating the probed pixel or 4D corner.
 - Right Top Card : Telemetry monitor showing smoothed MATCH %, STEP count, and
                    ZOOM depth, plus a trailing 1:1 pixel accuracy curve.
-- Right Panel    : Live generated neural approximation (re-evaluates zoomed
-                   crops continuously at 256px density; cached when idle).
-- Footer Area    : Centered gold media status above a responsive two-row
-                   grouped keyboard and mouse shortcut guide.
+- Right Panel    : Live generated neural approximation.
+- Footer Area    : Centered gold status label above a responsive two-row
+                   grouped shortcut guide and a bottom-right FPS readout.
 
 Launcher Controls:
 - [Up] / [Down]     : Move focus across menu entries.
@@ -292,22 +298,28 @@ Shared Studio Controls:
 - [B]               : Toggle Bottleneck compression on models [2], [5], [7], [8].
 - [Left] / [Right]  : Move selection frame across layer badges.
 - [Up] / [Down]     : Cycle active layer's activation across the 6-item palette.
-- [I] / [Shift + I] : Cycle target images or GIFs forward / backward.
 - [Z] / [Shift + Z] : Zoom accuracy curve viewport in / out.
-- [Mouse Scroll]    : Hover over either media panel to zoom spatially into the
+- [Mouse Scroll]    : Hover over either media/4D panel to zoom toward the
                       cursor; hover over the top-right chart to zoom the curve.
 - [Mouse Click]     : Click any layer badge to focus and step its activation
-                      (Left: +1, Right: -1). Click either media panel (Left or
-                      Right) to cycle target images or GIFs.
+                      (Left: +1, Right: -1). In Image/GIF modes, click either
+                      media panel to cycle targets.
 - [R]               : Reset network weights and restart training.
-- [Space]           : Pause / resume training (GIF playback keeps running).
+- [Space]           : Pause / resume training.
 - [Esc]             : Return to the PyNevo Kit launcher menu.
 
-Additional GIF Controls:
-- [P]               : Freeze / resume GIF playback independently of training.
-- [W] / [S]         : Increase / decrease playback speed (0.0625x to 2.0x).
-- [A] / [D]         : Freeze playback and scrub backward / forward in time by
-                      the active playback speed (great for 0.0625x inspection).
+Image / GIF Additional Controls:
+- [I] / [Shift + I] : Cycle target images or GIFs forward / backward.
+- [P]               : (GIF) Freeze / resume GIF playback independently.
+- [W] / [S]         : (GIF) Increase / decrease playback speed (0.0625x-2.0x).
+- [A] / [D]         : (GIF) Freeze playback and scrub backward / forward.
+
+4D Hypershapes Additional Controls:
+- [P]               : Freeze / resume automatic 3D + 4D rotation.
+- [Q] / [E]         : Hold to rotate 3D camera yaw continuously.
+- [A] / [D]         : Hold to rotate continuously in the 4D XW hyperplane.
+- [W] / [S]         : Hold to rotate continuously in the 4D YW hyperplane.
+- [Left Drag]       : Drag across either 4D panel to orbit the 3D camera.
 
 
 [6.0] BENCHMARK SUITE (benchmark/)
@@ -365,6 +377,13 @@ ProjectRoot/
 │   ├── storage.py                  # Aligned CSV persistence & leaderboard.txt
 │   └── run.py                      # Double-click & CLI benchmark entry point
 │
+├── hypershapes/                    # 4D Signed Distance Field Shape Workbench
+│   ├── sdf_shapes.py               # Aligned 4D grids, XW/YW rotations & SDFs
+│   ├── encoding4d.py               # Raw (x,y,z,w) & 4D Fourier encoder
+│   ├── renderer3d.py               # Vectorized 4D->3D->2D point-cloud render
+│   ├── session.py                  # HyperShapeSession 4D SDF training loop
+│   └── screen.py                   # HyperShapeScreen controller (Screen API)
+│
 ├── launcher/                       # Reusable Pygame Menu & Screen Framework
 │   ├── contracts.py                # Screen protocol, MenuItem & MenuTheme
 │   ├── menu_screen.py              # Centered card launcher UI & input logic
@@ -385,7 +404,7 @@ ProjectRoot/
 │   ├── viewport.py                 # Cursor-anchored pan/zoom & raster crop
 │   ├── ui_layout.py                # 3-panel layout bounds & worst-case fonts
 │   ├── workbench_ui.py             # Telemetry card, match chart & footer UI
-│   ├── core.py                     # ImageApproxSession training & zoom cache
+│   ├── core.py                   # ImageApproxSession training & zoom cache
 │   ├── gif_session.py              # GifApproxSession (x,y,t) & loop playback
 │   ├── screen.py                   # ImageApproxScreen controller (Screen API)
 │   └── gif_screen.py               # GifApproxScreen controller (Screen API)
@@ -394,3 +413,5 @@ ProjectRoot/
     ├── graph_layout.py             # GraphTheme, font cache & layout geometry
     ├── graph_renderer.py           # Diverging RGB color map & column drawing
     └── network_graph.py            # NetworkGraph facade & SupportsActivations
+
+===============================================================================
