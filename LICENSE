@@ -56,10 +56,16 @@ the Software in operation, including on ad-supported or monetized platforms
 4. INTELLECTUAL PROPERTY & OWNERSHIP
 -------------------------------------------------------------------------------
 The Software is licensed, not sold. All right, title, interest, patents,
-copyrights, and intellectual property rights in and to the Software—including
-but not limited to all neural network architectures, gradient descent solvers,
-activation visualization kernels, and mathematical formulas—are and shall remain
-the exclusive property of herbal1st.
+copyrights, and intellectual property rights in and to the original portions of
+the Software created by herbal1st—including all custom architectures,
+visualization kernels, workbenches, and modifications—are and shall remain the
+exclusive property of herbal1st.
+
+Third-party open-source components and media assets included in this
+repository (including foundational neural network components derived from
+Sentdex/nnfs_book under the MIT License) remain the property of their
+respective copyright holders and are governed by their respective licenses as
+detailed in THIRD_PARTY_LICENSES.md and media/ATTRIBUTION.md.
 
 
 5. COMMERCIAL LICENSING & ENTERPRISE INTEGRATION

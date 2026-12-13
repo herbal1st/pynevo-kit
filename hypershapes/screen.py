@@ -40,8 +40,8 @@ _ARCH_KEYS: Dict[int, int] = {
 
 _HYPER_HINTS: Tuple[str, str] = (
     "[1-8] Model   [Tab] Fourier   [B] BN   "
-    "[Arrows] Layer/Act   [P] Auto-Rot",
-    "[Q/E] 3D Yaw  [A/D] 4D XW  [W/S] 4D YW  "
+    "[Arrows] Layer/Act   [I/Shift+I] Shape",
+    "[O/P] 3D/4D Rot  [Q/E] Yaw  [A/D] XW  [W/S] YW  "
     "[Drag] Orbit  [Scroll] Zoom  [R] Reset  [Space] Pause",
 )
 
@@ -142,19 +142,18 @@ class HyperShapeScreen:
                 else (0.90 * self._fps + 0.10 * inst_fps)
             )
 
-        self.session.advance_view(dt)
+        self.session.advance_view(dt, dragging=self._dragging)
         self._apply_held_rotation_keys(dt)
         self.session.step_batch()
 
-        if self.session.auto_rotate or self._target_dirty:
+        is_rotating = self.session.auto_rotate_4d or (
+            self.session.auto_rotate_3d and not self._dragging
+        )
+        if is_rotating or self._target_dirty:
             self._refresh_target_surface()
             self._target_dirty = False
 
-        if (
-            not self.session.paused
-            or self.session.auto_rotate
-            or self._pred_dirty
-        ):
+        if not self.session.paused or is_rotating or self._pred_dirty:
             self._refresh_prediction_surface()
             self._pred_dirty = False
 
@@ -295,7 +294,7 @@ class HyperShapeScreen:
         self, event: pygame.event.Event
     ) -> Optional[str]:
         """
-        Processes keyboard shortcuts for models, auto-rotate, and reset.
+        Processes keyboard shortcuts for models, shapes, and controls.
         """
         if event.key == pygame.K_ESCAPE:
             return "back"
@@ -337,8 +336,16 @@ class HyperShapeScreen:
                 self.session.selected_slot_idx, -1
             )
             self._pred_dirty = True
+        elif event.key == pygame.K_i:
+            step = -1 if (event.mod & pygame.KMOD_SHIFT) else 1
+            self.session.select_shape(step)
+            self.chart_span = DEFAULT_CHART_SPAN
+            self._target_dirty = True
+            self._pred_dirty = True
+        elif event.key == pygame.K_o:
+            self.session.auto_rotate_3d = not self.session.auto_rotate_3d
         elif event.key == pygame.K_p:
-            self.session.auto_rotate = not self.session.auto_rotate
+            self.session.auto_rotate_4d = not self.session.auto_rotate_4d
         elif event.key == pygame.K_z:
             zoom_step = -1 if (event.mod & pygame.KMOD_SHIFT) else 1
             self.chart_span = step_zoom(self.chart_span, zoom_step)
@@ -363,11 +370,13 @@ class HyperShapeScreen:
             self.session.yw_angle,
             self.session.yaw,
             self.session.pitch,
-            zoom=self.session.zoom,
+            zoom=self.session.effective_zoom,
             pan_x=self.session.pan_x,
             pan_y=self.session.pan_y,
             radius=self.session.point_radius,
-            threshold=self.session.surface_threshold,
+            threshold=self.session.active_threshold,
+            vertices=self.session.active_shape.vertices,
+            vertex_point_radius=self.session.vertex_radius,
         )
 
     def _refresh_prediction_surface(self) -> None:
@@ -382,23 +391,36 @@ class HyperShapeScreen:
             self.session.yw_angle,
             self.session.yaw,
             self.session.pitch,
-            zoom=self.session.zoom,
+            zoom=self.session.effective_zoom,
             pan_x=self.session.pan_x,
             pan_y=self.session.pan_y,
             radius=self.session.point_radius,
-            threshold=self.session.surface_threshold,
-            min_points=self.session.min_points,
+            threshold=self.session.active_threshold,
+            min_points=self.session.active_min_points,
+            vertices=self.session.active_shape.vertices,
+            vertex_point_radius=self.session.vertex_radius,
         )
 
     def _format_status_label(self) -> str:
         """
-        Builds centered footer readout showing 4D angles, spin, and zoom.
+        Builds centered footer readout showing 4D shape, angles, and zoom.
         """
         deg_xw = int(round(math.degrees(self.session.xw_angle))) % 360
         deg_yw = int(round(math.degrees(self.session.yw_angle))) % 360
-        state = "ROTATING" if self.session.auto_rotate else "FROZEN"
+        rot_3d = self.session.auto_rotate_3d
+        rot_4d = self.session.auto_rotate_4d
+
+        if rot_3d and rot_4d:
+            state = "3D+4D"
+        elif rot_3d:
+            state = "3D"
+        elif rot_4d:
+            state = "4D"
+        else:
+            state = "FROZEN"
+
         base = (
-            f"SHAPE: Tesseract 4D Frame | "
+            f"SHAPE: {self.session.active_shape.name} | "
             f"XW={deg_xw:03d} | YW={deg_yw:03d} | [{state}]"
         )
         if self.session.zoom > 1.001:

@@ -2,7 +2,7 @@
 Global configuration settings for neural network visualization.
 """
 
-from typing import Tuple
+from typing import Optional, Tuple
 
 # ------ Display & Window Settings ------
 SCREEN_WIDTH: int = 1280  # pixels
@@ -33,12 +33,13 @@ GIF_TIME_FREQS: int = 4  # count
 GIF_DIR: str = "media/gifs"  # folder
 
 # ------ 4D Hypershapes Settings ------
-HYPER_GRID_RES: int = 14  # voxels
-HYPER_W_RES: int = 14  # slices
+HYPER_GRID_RES: int = 15  # voxels
+HYPER_W_RES: int = 15  # slices
 HYPER_HIDDEN_NEURONS: int = 64  # neurons
 HYPER_BATCH_SIZE: int = 512  # samples
-HYPER_POINT_RADIUS: int = 1  # pixels
-HYPER_SURFACE_THRESHOLD: float = 0.09  # distance
+HYPER_POINT_RADIUS: int = 3  # pixels
+HYPER_VERTEX_RADIUS: int = 6 # pixels
+HYPER_SURFACE_THRESHOLD: float = 0.075  # distance
 HYPER_MIN_POINTS: int = 200  # points
 
 # ------ Network Graph Layout & Toggles ------
@@ -55,6 +56,7 @@ COLOR_BG: Tuple[int, int, int] = (15, 15, 20)  # rgb
 COLOR_BORDER: Tuple[int, int, int] = (45, 45, 55)  # rgb
 COLOR_HEADER: Tuple[int, int, int] = (40, 160, 220)  # rgb
 COLOR_LABEL: Tuple[int, int, int] = (255, 220, 80)  # rgb
+COLOR_HYPER_VERTEX: Optional[Tuple[int, int, int]] = (70, 220, 110)  # rgb
 COLOR_NODE_NEG: Tuple[int, int, int] = (40, 140, 220)  # rgb
 COLOR_NODE_INACTIVE: Tuple[int, int, int] = (35, 25, 30)  # rgb
 COLOR_NODE_ACTIVE: Tuple[int, int, int] = (255, 140, 0)  # rgb

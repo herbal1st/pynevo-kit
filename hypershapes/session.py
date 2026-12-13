@@ -9,9 +9,9 @@ import numpy as np
 import config
 from hypershapes.encoding4d import build_4d_labels, encode_4d_coords
 from hypershapes.sdf_shapes import (
-    TESSERACT_EXTENT,
+    HYPERSHAPES,
+    ShapeSpec,
     build_4d_eval_coords,
-    tesseract_frame_sdf,
 )
 from neural_network.layers import FloatArray
 from neural_network.losses import LossMeanSquaredError
@@ -33,16 +33,17 @@ _VIEW_MAX_ZOOM: float = 6.0
 
 class HyperShapeSession:
     """
-    Manages 4D SDF training, 4D rotation state, zoom, and telemetry.
+    Manages 4D SDF training, shape selection, 4D rotation, and zoom.
     """
 
     def __init__(self) -> None:
         """
-        Initializes archetypes, 4D eval grid, and 4D SDF neural network.
+        Initializes archetypes, 4D shapes, eval grid, and SDF network.
         """
         self.grid_res: int = max(8, int(config.HYPER_GRID_RES))
         self.w_res: int = max(3, int(config.HYPER_W_RES))
         self.point_radius: int = max(1, int(config.HYPER_POINT_RADIUS))
+        self.vertex_radius: int = max(1, int(config.HYPER_VERTEX_RADIUS))
         self.surface_threshold: float = max(
             0.005, float(config.HYPER_SURFACE_THRESHOLD)
         )
@@ -57,10 +58,12 @@ class HyperShapeSession:
         self.bottleneck_ratio: float = float(config.STUDIO_BOTTLENECK_RATIO)
 
         self.archetype_idx: int = 0
+        self.shape_idx: int = 0
         self.use_fourier: bool = True
         self.use_bottleneck: bool = False
         self.paused: bool = False
-        self.auto_rotate: bool = True
+        self.auto_rotate_3d: bool = True
+        self.auto_rotate_4d: bool = True
         self.selected_slot_idx: int = 0
 
         self.yaw: float = 0.55
@@ -74,6 +77,7 @@ class HyperShapeSession:
         self.archetypes: Tuple[TopologyArchetype, ...] = build_archetypes(
             self.hidden_neurons, self.use_bottleneck, self.bottleneck_ratio
         )
+        self.shapes: Tuple[ShapeSpec, ...] = HYPERSHAPES
         self.slot_activations: List[str] = init_slot_activations(
             self.active_archetype
         )
@@ -93,9 +97,9 @@ class HyperShapeSession:
         self.smoothed_match: float = 0.0
         self.match_history: List[float] = []
 
-        self._target_sdf: FloatArray = tesseract_frame_sdf(
-            self.eval_coords_4d
-        )
+        self._target_sdf: FloatArray = np.empty((0, 1), dtype=np.float32)
+        self._target_visible_count: int = 0
+        self._sync_target_sdf()
         self._cached_pred_step: int = -1
         self._cached_pred_sdf: Optional[FloatArray] = None
 
@@ -112,6 +116,36 @@ class HyperShapeSession:
         Returns the currently active topology specification.
         """
         return self.archetypes[self.archetype_idx]
+
+    @property
+    def active_shape(self) -> ShapeSpec:
+        """
+        Returns the currently selected 4D ShapeSpec.
+        """
+        return self.shapes[self.shape_idx]
+
+    @property
+    def active_threshold(self) -> float:
+        """
+        Returns surface threshold scaled for the active 4D shape.
+        """
+        return self.surface_threshold * self.active_shape.threshold_scale
+
+    @property
+    def effective_zoom(self) -> float:
+        """
+        Returns combined resting shape zoom and user scroll zoom.
+        """
+        return self.zoom * self.active_shape.default_zoom
+
+    @property
+    def active_min_points(self) -> int:
+        """
+        Caps prediction min_points to the active shape's target count.
+        """
+        if self.min_points <= 0:
+            return 0
+        return min(self.min_points, self._target_visible_count)
 
     @property
     def match_percent(self) -> float:
@@ -179,6 +213,16 @@ class HyperShapeSession:
             self.hidden_neurons, self.use_bottleneck, self.bottleneck_ratio
         )
         self.slot_activations = init_slot_activations(self.active_archetype)
+        self.reset_training()
+
+    def select_shape(self, delta: int) -> None:
+        """
+        Cycles active 4D target shape forward or backward and restarts.
+        """
+        if len(self.shapes) <= 1:
+            return
+        self.shape_idx = (self.shape_idx + delta) % len(self.shapes)
+        self._sync_target_sdf()
         self.reset_training()
 
     def toggle_fourier(self) -> None:
@@ -250,14 +294,16 @@ class HyperShapeSession:
         self.pan_x = (rx - 0.5) - (off_x * new_zoom)
         self.pan_y = (ry - 0.5) - (off_y * new_zoom)
 
-    def advance_view(self, dt: float) -> None:
+    def advance_view(self, dt: float, dragging: bool = False) -> None:
         """
         Smoothly advances 3D camera yaw and 4D XW rotation when active.
         """
-        if not self.auto_rotate or dt <= 0.0:
+        if dt <= 0.0:
             return
-        self.yaw = (self.yaw + (0.35 * dt)) % (2.0 * np.pi)
-        self.xw_angle = (self.xw_angle + (0.65 * dt)) % (2.0 * np.pi)
+        if self.auto_rotate_3d and not dragging:
+            self.yaw = (self.yaw + (0.35 * dt)) % (2.0 * np.pi)
+        if self.auto_rotate_4d:
+            self.xw_angle = (self.xw_angle + (0.65 * dt)) % (2.0 * np.pi)
 
     def reset_training(self) -> None:
         """
@@ -278,6 +324,7 @@ class HyperShapeSession:
         self.smoothed_match = 0.0
         self.match_history.clear()
         self._cached_pred_step = -1
+        self._cached_pred_sdf = None
 
     def step_batch(self) -> None:
         """
@@ -288,6 +335,7 @@ class HyperShapeSession:
 
         half_b = self.batch_size // 2
         other_b = self.batch_size - half_b
+        sdf_fn = self.active_shape.sdf_fn
 
         for _ in range(self.steps_per_frame):
             uni_pts = np.random.uniform(
@@ -301,7 +349,7 @@ class HyperShapeSession:
             batch_x = encode_4d_coords(
                 coords_4d, self.use_fourier, self.fourier_freqs
             )
-            batch_y = tesseract_frame_sdf(coords_4d)
+            batch_y = sdf_fn(coords_4d)
 
             preds = self.network.forward(batch_x, training=True)
             self.last_loss = self.loss_fn.calculate(preds, batch_y)
@@ -310,7 +358,6 @@ class HyperShapeSession:
             self.optimizer.step(self.network.trainable_layers)
             self.step_count += 1
 
-        self._cached_pred_step = -1
         curr_match = self.match_percent
         if self.smoothed_match <= 0.0:
             self.smoothed_match = curr_match
@@ -328,11 +375,12 @@ class HyperShapeSession:
 
     def evaluate_prediction_field(self) -> FloatArray:
         """
-        Evaluates neural network 4D SDF across the canonical 4D grid.
+        Evaluates neural network 4D SDF across the grid every 2nd frame.
         """
+        min_delta = 2 * self.steps_per_frame
         if (
             self._cached_pred_sdf is not None
-            and self._cached_pred_step == self.step_count
+            and (self.step_count - self._cached_pred_step) < min_delta
         ):
             return self._cached_pred_sdf
 
@@ -344,15 +392,26 @@ class HyperShapeSession:
 
     def inspect_probe_point(self) -> List[List[float]]:
         """
-        Runs a single 4D corner probe pass and exports network activations.
+        Runs a single 4D shape probe pass and exports network activations.
         """
-        ext = TESSERACT_EXTENT
-        probe_4d = np.array([[ext, ext, ext, ext]], dtype=np.float32)
+        probe_4d = np.array(
+            [self.active_shape.probe_point], dtype=np.float32
+        )
         feat = encode_4d_coords(
             probe_4d, self.use_fourier, self.fourier_freqs
         )
         self.network.forward(feat, training=False)
         return self.network.export_activations(sample_idx=0)
+
+    def _sync_target_sdf(self) -> None:
+        """
+        Caches ground-truth SDF and visible point count for active shape.
+        """
+        self._target_sdf = self.active_shape.sdf_fn(self.eval_coords_4d)
+        thr = np.float32(self.active_threshold)
+        self._target_visible_count = int(
+            np.sum(np.abs(self._target_sdf) < thr)
+        )
 
     def _build_initial_network(self) -> NeuralNetwork:
         """

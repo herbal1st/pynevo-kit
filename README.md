@@ -220,12 +220,14 @@ Workbench Idea : - Image Mode (studio/core.py, studio/screen.py):
                    between discrete frames in slow motion.
                  - 4D Hypershapes (hypershapes/):
                    Trains an MLP to learn a 4D Signed Distance Field
-                   (x, y, z, w) -> distance for a Tesseract edge-frame (32
-                   edges and 16 vertices, with no flat faces). Both ground-
-                   truth and predicted 4D fields are rotated in 4D (XW/YW) and
-                   projected 4D -> 3D -> 2D as a depth-shaded point cloud,
-                   using HYPER_MIN_POINTS to show early-stage points swarming
-                   onto the edges before locking into crisp struts.
+                   (x, y, z, w) -> distance across 6 selectable 4D shapes
+                   (Tesseract, 16-Cell, 5-Cell, Clifford Torus, Duocylinder
+                   Cage, and Hypersphere Cage). Both ground-truth and
+                   predicted 4D fields are rotated in 4D (XW/YW) and projected
+                   4D -> 3D -> 2D as a depth-shaded point cloud—using a pruned
+                   eval grid, 2-frame prediction refresh, capped early-stage
+                   point swarming (HYPER_MIN_POINTS), and optional highlight
+                   dots on polytope corners (COLOR_HYPER_VERTEX).
 
 The 8 Hidden Archetypes ([1-8]) & [B] Bottleneck Toggle:
 Managed in studio/archetypes.py. Counts below show default Image Fourier-4 mode
@@ -315,7 +317,10 @@ Image / GIF Additional Controls:
 - [A] / [D]         : (GIF) Freeze playback and scrub backward / forward.
 
 4D Hypershapes Additional Controls:
-- [P]               : Freeze / resume automatic 3D + 4D rotation.
+- [I] / [Shift + I] : Cycle target 4D hypershape forward / backward.
+- [O]               : Freeze / resume automatic 3D camera yaw rotation
+                      (automatically pauses while dragging with the mouse).
+- [P]               : Freeze / resume automatic 4D XW hyperplane rotation.
 - [Q] / [E]         : Hold to rotate 3D camera yaw continuously.
 - [A] / [D]         : Hold to rotate continuously in the 4D XW hyperplane.
 - [W] / [S]         : Hold to rotate continuously in the 4D YW hyperplane.
@@ -363,10 +368,13 @@ ProjectRoot/
 ├── main.py                         # Minimal entry point starting LauncherApp
 ├── requirements.txt                # Minimal dependencies (numpy, pygame-ce)
 ├── icon.png                        # Optional window titlebar/taskbar icon
+├── LICENSE                         # PyNevo-Kit source-available EULA
+├── THIRD_PARTY_LICENSES.md         # Third-party MIT license notices
 ├── README.md                       # System architecture & workbench guide
 ├── MANUAL.txt                      # Detailed config.py & bench_config guide
 │
 ├── media/                          # User target media folders
+│   ├── ATTRIBUTION.md              # Media credits & Creative Commons notices
 │   ├── images/                     # Optional user pictures (.png/.jpg/.bmp)
 │   └── gifs/                       # Optional animated loops (.gif)
 │
@@ -378,7 +386,7 @@ ProjectRoot/
 │   └── run.py                      # Double-click & CLI benchmark entry point
 │
 ├── hypershapes/                    # 4D Signed Distance Field Shape Workbench
-│   ├── sdf_shapes.py               # Aligned 4D grids, XW/YW rotations & SDFs
+│   ├── sdf_shapes.py               # Pruned 4D grids, rotations & 6-shape SDFs
 │   ├── encoding4d.py               # Raw (x,y,z,w) & 4D Fourier encoder
 │   ├── renderer3d.py               # Vectorized 4D->3D->2D point-cloud render
 │   ├── session.py                  # HyperShapeSession 4D SDF training loop
@@ -413,5 +421,20 @@ ProjectRoot/
     ├── graph_layout.py             # GraphTheme, font cache & layout geometry
     ├── graph_renderer.py           # Diverging RGB color map & column drawing
     └── network_graph.py            # NetworkGraph facade & SupportsActivations
+
+
+[8.0] CREDITS & THIRD-PARTY LICENSES
+-------------------------------------------------------------------------------
+- Neural Network Core : The foundational MLP, loss, and optimizer patterns in
+                        neural_network/ are derived from Harrison Kinsley's
+                        (Sentdex) "Neural Networks from Scratch in Python"
+                        (https://github.com/Sentdex/nnfs_book), used under the
+                        MIT License. See THIRD_PARTY_LICENSES.md for the full
+                        copyright notice and license text.
+- Media Assets        : Bundled sample images and GIFs are credited with their
+                        respective licenses in media/ATTRIBUTION.md.
+- Project License     : All original PyNevo-Kit code, workbenches, lateral
+                        blocks, visualization, and documentation are governed
+                        by the source-available EULA in LICENSE.
 
 ===============================================================================
